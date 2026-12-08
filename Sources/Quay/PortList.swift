@@ -112,7 +112,7 @@ private struct SocketRow: View {
         HStack(spacing: 0) {
             // Port
             HStack(spacing: 6) {
-                Text(socket.localPort.map { ":\($0)" } ?? ":*")
+                Text(verbatim: socket.localPort.map { ":\($0)" } ?? ":*")
                     .font(Theme.mono(12.5, .semibold))
                     .foregroundStyle(socket.isListening || socket.isUDPBound ? tint : Theme.text)
                 if let port = socket.localPort, let svc = PortCatalog.name(for: port),
@@ -238,7 +238,7 @@ private struct ProcessRow: View {
 
             HStack(spacing: 4) {
                 ForEach(unique.prefix(3), id: \.self) { port in
-                    Text(":\(port)")
+                    Text(verbatim: ":\(port)")
                         .font(Theme.mono(10, .semibold))
                         .foregroundStyle(Theme.sodium)
                         .padding(.horizontal, 5).frame(height: 17)

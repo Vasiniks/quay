@@ -1,0 +1,34 @@
+# Quay
+
+A native macOS port monitor that lives in a pill tucked against the right edge of your screen. Push the cursor into the edge and it springs open into a full dashboard. Move away and it tucks itself back in.
+
+- **Every socket on the machine**: TCP and UDP, listening and connected, including root and other-user daemons (read from `netstat -anv`, no root needed).
+- **Process inspection**: full executable path, user, uptime, lineage back to launchd, command line, working directory, CPU/memory/network sparklines, and every socket the process holds.
+- **Exposure warnings**: listeners bound to all interfaces or a LAN address are flagged, because other machines on your network can reach them.
+- **Live toasts**: when a port opens or closes, the pill briefly grows into a toast (`:5173 · node is listening`).
+- **Actions**: open in browser, reveal in Finder, copy, terminate (SIGTERM, ⌥ for SIGKILL), and admin escalation for processes you don't own.
+
+## Build
+
+```sh
+./scripts/bundle-app.sh && open Quay.app
+```
+
+Requires macOS 14+ and Swift 6 toolchain. `Quay --dump` prints the scanner's view of the system without UI.
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| ⌥⌘P | summon / dismiss from anywhere |
+| ↑ ↓ | move selection |
+| ⏎ | open selected port in browser |
+| ⌘F | search |
+| ⌘1–4 | Listening / Connections / UDP / All |
+| ⌘P | pin open |
+| ⌘⌫ | terminate (press twice) |
+| esc | clear search, then close |
+
+## Interaction model
+
+The edge mechanics follow the approach from [icantkeeptrackofmyais](https://github.com/Vasiniks/icantkeeptrackofmyais): a non-activating panel with first-mouse hosting, and one 60Hz loop that owns the window frame while SwiftUI fills whatever size it's given. That loop also handles the edge-push trigger, a symmetric hover pad, a leave grace period, and a latch so a closing panel can't flap back open. Quay drives width, height and centre with independent critically-damped springs, so the pill, toast and dashboard morph into one another and can be interrupted at any point.

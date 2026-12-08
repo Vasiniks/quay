@@ -82,7 +82,7 @@ private struct ProcessInspector: View {
         let tint = Theme.tint(for: s)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(s.localPort.map { ":\($0)" } ?? ":*")
+                Text(verbatim: s.localPort.map { ":\($0)" } ?? ":*")
                     .font(Theme.mono(26, .semibold))
                     .foregroundStyle(tint)
                     .textSelection(.enabled)
@@ -226,7 +226,7 @@ private struct ProcessInspector: View {
                 ForEach(socks.prefix(14)) { s in
                     HStack(spacing: 8) {
                         Circle().fill(Theme.tint(for: s)).frame(width: 5, height: 5)
-                        Text(s.localPort.map { ":\($0)" } ?? ":*")
+                        Text(verbatim: s.localPort.map { ":\($0)" } ?? ":*")
                             .font(Theme.mono(10.5, .medium))
                             .foregroundStyle(s.isListening ? Theme.sodium : Theme.text)
                             .frame(width: 52, alignment: .leading)
@@ -304,11 +304,20 @@ private struct ProcessInspector: View {
                         Actions.openInBrowser(port: port)
                     }
                 }
-                ActionButton(title: "Reveal", symbol: "folder", help: "Show executable in Finder") {
+                IconButton(symbol: "folder", help: "Reveal executable in Finder") {
                     Actions.reveal(path: process.appBundlePath ?? process.path)
                 }
+                .frame(width: 30, height: 28)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.045)))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
                 .disabled(process.path.isEmpty)
-                ActionButton(title: confirmKill ? "Confirm" : "Terminate",
+                IconButton(symbol: "doc.on.doc", help: "Copy command line") {
+                    Actions.copy(command.isEmpty ? process.path : command)
+                }
+                .frame(width: 30, height: 28)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.045)))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
+                ActionButton(title: confirmKill ? "Confirm kill" : "Terminate",
                              symbol: confirmKill ? "exclamationmark.triangle.fill" : "xmark.octagon",
                              tint: Theme.red, prominent: confirmKill,
                              help: "SIGTERM — click twice. ⌥-click to SIGKILL (⌘⌫)") {

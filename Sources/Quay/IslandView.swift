@@ -120,7 +120,7 @@ private struct ToastFace: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
-                    Text(":\(event.port)")
+                    Text(verbatim: ":\(event.port)")
                         .font(Theme.mono(13.5, .semibold))
                         .foregroundStyle(opened ? Theme.text : Theme.text2)
                         .strikethrough(!opened, color: Theme.text3)

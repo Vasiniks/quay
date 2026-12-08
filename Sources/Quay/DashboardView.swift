@@ -169,7 +169,7 @@ private struct StatStrip: View {
                      selected: store.filter == .established, shortcut: "2") { store.filter = .established }
             StatTile(label: "UDP", value: s.udp, color: Theme.violet,
                      selected: store.filter == .udp, shortcut: "3") { store.filter = .udp }
-            StatTile(label: "All sockets", value: s.processes, color: Theme.text, valueSuffix: " procs",
+            StatTile(label: "All", value: s.total, color: Theme.text, valueSuffix: " · \(s.processes) procs",
                      selected: store.filter == .all, shortcut: "4") { store.filter = .all }
             ExposedTile(count: s.exposed) {
                 store.filter = .listening
@@ -206,14 +206,18 @@ private struct StatTile: View {
                         .opacity(selected ? 1 : 0.55)
                     Text(label.uppercased())
                         .font(Theme.sans(9, .semibold))
-                        .tracking(0.9)
+                        .tracking(0.8)
                         .foregroundStyle(selected ? Theme.text2 : Theme.text3)
+                        .lineLimit(1)
+                        .fixedSize()
                     Spacer(minLength: 0)
-                    Text("⌘\(shortcut)").font(Theme.mono(8.5)).foregroundStyle(Theme.text4)
+                }
+                .overlay(alignment: .trailing) {
+                    Text(verbatim: "⌘\(shortcut)").font(Theme.mono(8.5)).foregroundStyle(Theme.text3)
                         .opacity(hovering ? 1 : 0)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Text("\(value)")
+                    Text(verbatim: "\(value)")
                         .font(Theme.mono(21, .semibold))
                         .foregroundStyle(selected ? color : Theme.text)
                         .contentTransition(.numericText(value: Double(value)))

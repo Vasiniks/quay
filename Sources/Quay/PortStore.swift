@@ -216,7 +216,7 @@ final class PortStore: ObservableObject {
 
     func process(_ pid: Int32) -> ProcessRecord? { snapshot.processes[pid] }
 
-    var stats: (listening: Int, connections: Int, udp: Int, processes: Int, exposed: Int) {
+    var stats: (listening: Int, connections: Int, udp: Int, processes: Int, exposed: Int, total: Int) {
         let socks = snapshot.sockets.filter { passesSystem($0) }
         let listeningPorts = Set(socks.filter(\.isListening).compactMap(\.localPort))
         let exposed = Set(socks.filter { $0.isListening && $0.isExposed }.compactMap(\.localPort))
@@ -224,7 +224,8 @@ final class PortStore: ObservableObject {
                 socks.filter { $0.transport == .tcp && $0.state == .established }.count,
                 socks.filter { $0.transport == .udp }.count,
                 Set(socks.map(\.pid)).count,
-                exposed.count)
+                exposed.count,
+                socks.count)
     }
 
     private func passesSystem(_ s: SocketEntry) -> Bool {

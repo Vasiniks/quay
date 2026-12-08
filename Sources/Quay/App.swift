@@ -30,6 +30,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.controller = controller
         controller.start()
         store.start()
+        if CommandLine.arguments.contains("--expanded") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { controller.expand(sticky: true) }
+            let args = CommandLine.arguments
+            if let i = args.firstIndex(of: "--select-port"), i + 1 < args.count, let port = Int(args[i + 1]) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [store] in
+                    store.selectedID = store.visibleSockets.first { $0.localPort == port }?.id
+                }
+            }
+        }
 
         // Clicking anywhere else dismisses an open dashboard (unless pinned).
         // Global mouse-button monitors need no special permission.

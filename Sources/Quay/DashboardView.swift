@@ -1,4 +1,3 @@
-import ServiceManagement
 import SwiftUI
 
 struct DashboardView: View {
@@ -9,6 +8,11 @@ struct DashboardView: View {
         VStack(spacing: 0) {
             TopBar(store: store, edge: edge)
             Rectangle().fill(Theme.hairline).frame(height: 0.5)
+            if store.showSettings {
+                SettingsView(store: store)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+            } else {
             HStack(spacing: 0) {
                 PortList(store: store)
                     .frame(maxWidth: .infinity)
@@ -20,6 +24,7 @@ struct DashboardView: View {
                 }
             }
             .animation(.smooth(duration: 0.25), value: store.selectedPID != nil)
+            }
             Rectangle().fill(Theme.hairline).frame(height: 0.5)
             StatusBar(store: store)
         }
@@ -32,7 +37,6 @@ private struct TopBar: View {
     @ObservedObject var store: PortStore
     @ObservedObject var edge: EdgeModel
     @FocusState private var searchFocused: Bool
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Namespace private var ns
 
     var body: some View {
@@ -85,9 +89,10 @@ private struct TopBar: View {
     }
 
     private func tab(_ f: SocketFilter) -> some View {
-        let on = store.filter == f
+        let on = store.filter == f && !store.showSettings
         return Button {
             withAnimation(.smooth(duration: 0.22)) {
+                store.showSettings = false
                 store.filter = f
                 store.selectedID = nil
             }
@@ -116,37 +121,11 @@ private struct TopBar: View {
     }
 
     private var settings: some View {
-        Menu {
-            Toggle("Refresh only while open", isOn: $store.refreshOnlyWhenOpen)
-            Picker("Refresh every", selection: $store.refreshInterval) {
-                Text("1 second").tag(1.0)
-                Text("1.5 seconds").tag(1.5)
-                Text("3 seconds").tag(3.0)
-                Text("5 seconds").tag(5.0)
-            }
-            Divider()
-            Toggle("Notify when a site starts or stops", isOn: $store.toastsEnabled)
-                .disabled(store.refreshOnlyWhenOpen)
-            Toggle("Hide system processes", isOn: $store.hideSystem)
-            Toggle("Launch at login", isOn: Binding(
-                get: { launchAtLogin },
-                set: { on in
-                    _ = try? (on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister())
-                    launchAtLogin = SMAppService.mainApp.status == .enabled
-                }))
-            Divider()
-            Button("Quit Quay") { NSApp.terminate(nil) }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.text3)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
+        IconButton(symbol: store.showSettings ? "gearshape.fill" : "gearshape",
+                   color: store.showSettings ? Theme.yellowText : Theme.text3,
+                   help: "Settings (⌘,)") {
+            withAnimation(.smooth(duration: 0.22)) { store.showSettings.toggle() }
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .frame(width: 24)
-        .help("Settings")
     }
 }
 

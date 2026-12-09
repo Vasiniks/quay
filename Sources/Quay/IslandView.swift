@@ -46,7 +46,6 @@ struct IslandView: View {
                 }
             }
             .clipShape(shape)
-            .overlay(shape.stroke(Theme.rim, lineWidth: 0.5))
         }
         .ignoresSafeArea()
     }

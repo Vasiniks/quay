@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { controller.expand(sticky: true) }
             let args = CommandLine.arguments
             if args.contains("--sites") { store.filter = .sites }
+            if args.contains("--settings") { store.showSettings = true }
             if let i = args.firstIndex(of: "--select-port"), i + 1 < args.count, let port = Int(args[i + 1]) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [store] in
                     store.selectedID = store.visibleSockets.first { $0.localPort == port }?.id
@@ -111,9 +112,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "f": edge.focusSearchToken += 1; return nil
         case "p": store.pinned.toggle(); return nil
         case "r": store.refresh(); return nil
-        case "1": store.filter = .all; return nil
-        case "2": store.filter = .sites; return nil
-        case "3": store.filter = .connections; return nil
+        case "1": store.showSettings = false; store.filter = .all; return nil
+        case "2": store.showSettings = false; store.filter = .sites; return nil
+        case "3": store.showSettings = false; store.filter = .connections; return nil
+        case ",": store.showSettings.toggle(); return nil
         case "w": controller?.collapse(); return nil
         case "q": NSApp.terminate(nil); return nil
         case "c" where !editing:

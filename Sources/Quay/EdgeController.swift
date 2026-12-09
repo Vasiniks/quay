@@ -109,14 +109,14 @@ final class EdgeController {
 
     /// Vertical position of the pill, 0 bottom … 1 top of the visible frame.
     private var fraction: CGFloat {
-        didSet { UserDefaults.standard.set(Double(fraction), forKey: "edgeFraction") }
+        get { CGFloat(store.tabPosition) }
+        set { store.tabPosition = Double(newValue) }
     }
 
     init(panel: EdgePanel, model: EdgeModel, store: PortStore) {
         self.panel = panel
         self.model = model
         self.store = store
-        fraction = CGFloat(UserDefaults.standard.object(forKey: "edgeFraction") as? Double ?? 0.5)
         model.expand = { [weak self] sticky in self?.expand(sticky: sticky) }
         model.collapse = { [weak self] in self?.collapse() }
         model.dragPill = { [weak self] changed in self?.dragPill(changed: changed) }
@@ -317,15 +317,22 @@ final class EdgeController {
             return NSRect(x: vf.maxX - toastSize.width, y: cy - toastSize.height / 2,
                           width: toastSize.width, height: toastSize.height)
         case .expanded:
-            // Centred on the screen vertically, whatever height the rows need.
             let size = dashboardSize(vf)
-            return NSRect(x: vf.maxX - expandedMargin - size.width, y: vf.midY - size.height / 2,
-                          width: size.width, height: size.height)
+            let m = expandedMargin
+            var y: CGFloat
+            switch store.panelPosition {
+            case .center: y = vf.midY - size.height / 2
+            case .tab: y = cy - size.height / 2
+            case .top: y = vf.maxY - m - size.height
+            case .bottom: y = vf.minY + m
+            }
+            y = max(vf.minY + m, min(y, vf.maxY - m - size.height))
+            return NSRect(x: vf.maxX - m - size.width, y: y, width: size.width, height: size.height)
         }
     }
 
     private func maxDashboardHeight(_ vf: NSRect) -> CGFloat {
-        min(640, vf.height - 2 * expandedMargin)
+        min(CGFloat(store.panelLength), vf.height - 2 * expandedMargin)
     }
 
     /// Visible row count, refreshed at most 5×/s (it's a filter + sort).
@@ -347,8 +354,10 @@ final class EdgeController {
         // top bar 46 + column header 26 + rows 30 + bottom pad 6 + status 24 (+ hairlines)
         var h: CGFloat = 46 + 26 + CGFloat(max(rows, 1)) * 30 + 6 + 25 + (rows == 0 ? 60 : 0)
         if store.selectedPID != nil { h = max(h, 520) }
+        if store.showSettings { h = max(h, 660) }
+        if !store.fitToContent { h = .infinity }
         h = max(200, min(h, maxDashboardHeight(vf)))
-        let s = CGSize(width: min(860, vf.width - 60), height: h)
+        let s = CGSize(width: max(520, min(CGFloat(store.panelWidth), vf.width - 60)), height: h)
         if model.dashboardSize != s { model.dashboardSize = s }
         return s
     }

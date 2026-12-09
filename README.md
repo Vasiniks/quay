@@ -13,6 +13,9 @@ A native macOS port monitor that lives in a pill tucked against the right edge o
 
 ## Settings
 
+Open the Settings page with the gear in the top bar (or ⌘,).
+
+- **Layout**: panel position (centre, at the tab, top or bottom), width, length (the tallest it gets), whether it shrinks to fit a short list, and where the tab sits on the edge (you can also drag the tab). *Reset layout* restores the defaults.
 - **Refresh only while open** (on by default): nothing is scanned while the panel is tucked away. Opening it scans immediately, then every *n* seconds (1, 1.5, 3 or 5). Turn it off to keep the pill count and site alerts live in the background (scanned every 3s while collapsed).
 - Site start/stop alerts, hiding system processes, launch at login.
 
@@ -36,6 +39,7 @@ Requires macOS 14+ and Swift 6 toolchain. `Quay --dump` prints the scanner's vie
 | ⌘F | search |
 | ⌘1–3 | All / Sites / Connections |
 | ⌘P | pin open |
+| ⌘, | settings |
 | ⌘⌫ | terminate (press twice) |
 | esc | clear search, then close |
 

@@ -23,37 +23,27 @@ struct QuayMark: View {
     var size: CGFloat = 16
     var ink: Color = Theme.text
 
-    /// Same geometry as scripts/make-icon.swift (0…100 units, y down),
-    /// cropped to the glyph's own bounds (x 12…88, y ~19.8…80.2).
+    /// Same geometry as scripts/make-icon.swift (0…100 units, y down): three
+    /// isometric slabs, the top one yellow. Glyph bounds x 23…77, y 10.4…89.6.
     var body: some View {
         Canvas { ctx, sz in
-            let a: CGFloat = 15, b: CGFloat = 15 * 0.577, t: CGFloat = 7.5
-            let minX: CGFloat = 12, minY: CGFloat = 28.5 - b, span: CGFloat = 76
-            let u = min(sz.width, sz.height) / span
-            let dy = (sz.height - (64.5 + b + t - minY) * u) / 2
-            func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: (x - minX) * u, y: (y - minY) * u + dy) }
-            let top = CGPoint(x: 50, y: 28.5), l = CGPoint(x: 27, y: 64.5), r = CGPoint(x: 73, y: 64.5)
-            let j = CGPoint(x: 50, y: 64.5 - 23 * 0.577)
-
-            var links = Path()
-            links.move(to: P(top.x, top.y)); links.addLine(to: P(j.x, j.y))
-            links.move(to: P(l.x, l.y)); links.addLine(to: P(j.x, j.y)); links.addLine(to: P(r.x, r.y))
-            ctx.stroke(links, with: .color(ink.opacity(0.85)),
-                       style: StrokeStyle(lineWidth: max(1, 4.6 * u), lineCap: .round, lineJoin: .round))
-
-            func cube(_ c: CGPoint, _ faces: (Color, Color, Color)) {
+            let a: CGFloat = 27, b: CGFloat = 27 * 0.57735, t: CGFloat = 8
+            let u = min(sz.width, sz.height) / 79.2
+            let ox = (sz.width - 54 * u) / 2, oy = (sz.height - 79.2 * u) / 2
+            func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + (x - 23) * u, y: oy + (y - 10.4) * u) }
+            func slab(_ cy: CGFloat, _ faces: (Color, Color, Color)) {
                 func poly(_ pts: [(CGFloat, CGFloat)]) -> Path {
                     var p = Path()
-                    p.addLines(pts.map { P(c.x + $0.0, c.y + $0.1) }); p.closeSubpath()
+                    p.addLines(pts.map { P(50 + $0.0, cy + $0.1) }); p.closeSubpath()
                     return p
                 }
                 ctx.fill(poly([(-a, 0), (0, b), (0, b + t), (-a, t)]), with: .color(faces.1))
                 ctx.fill(poly([(0, b), (a, 0), (a, t), (0, b + t)]), with: .color(faces.2))
                 ctx.fill(poly([(0, -b), (a, 0), (0, b), (-a, 0)]), with: .color(faces.0))
             }
-            let client = (ink, ink.opacity(0.72), ink.opacity(0.5))
-            cube(l, client); cube(r, client)
-            cube(top, (Theme.yellow, Color(hex: 0xD9A300), Color(hex: 0xB88900)))
+            let plain = (ink, ink.opacity(0.72), ink.opacity(0.5))
+            slab(66, plain); slab(46, plain)
+            slab(26, (Theme.yellow, Color(hex: 0xDDA600), Color(hex: 0xB88900)))
         }
         .frame(width: size, height: size)
     }

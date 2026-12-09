@@ -10,6 +10,12 @@ enum SocketFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Where the open dashboard sits vertically on the right edge.
+enum PanelPosition: String, CaseIterable, Identifiable {
+    case center = "Centre", tab = "At the tab", top = "Top", bottom = "Bottom"
+    var id: String { rawValue }
+}
+
 enum SortKey: String {
     case port, process, pid, cpu, mem, state, traffic, uptime
 }
@@ -64,6 +70,30 @@ final class PortStore: ObservableObject {
         }
     }
 
+    /// Showing the Settings page instead of the list.
+    @Published var showSettings = false
+
+    // Layout (persisted)
+    @Published var panelPosition: PanelPosition {
+        didSet { UserDefaults.standard.set(panelPosition.rawValue, forKey: "panelPosition") }
+    }
+    /// Dashboard width in points (clamped to the screen).
+    @Published var panelWidth: Double {
+        didSet { UserDefaults.standard.set(panelWidth, forKey: "panelWidth") }
+    }
+    /// Dashboard length: the most height it may take (clamped to the screen).
+    @Published var panelLength: Double {
+        didSet { UserDefaults.standard.set(panelLength, forKey: "panelLength") }
+    }
+    /// Shrink to the rows when there are few; otherwise always use the full length.
+    @Published var fitToContent: Bool {
+        didSet { UserDefaults.standard.set(fitToContent, forKey: "fitToContent") }
+    }
+    /// Where the tab sits on the right edge: 0 = bottom, 1 = top.
+    @Published var tabPosition: Double {
+        didSet { UserDefaults.standard.set(tabPosition, forKey: "edgeFraction") }
+    }
+
     private var timer: Timer?
     /// Set by the edge controller. Collapsed, scans either stop entirely
     /// (refreshOnlyWhenOpen) or slow to every 3s for the pill and alerts.
@@ -80,6 +110,19 @@ final class PortStore: ObservableObject {
         refreshInterval = d.object(forKey: "refreshInterval") as? Double ?? 1.5
         toastsEnabled = d.object(forKey: "toastsEnabled") as? Bool ?? true
         refreshOnlyWhenOpen = d.object(forKey: "refreshOnlyWhenOpen") as? Bool ?? true
+        panelPosition = PanelPosition(rawValue: d.string(forKey: "panelPosition") ?? "") ?? .center
+        panelWidth = d.object(forKey: "panelWidth") as? Double ?? 860
+        panelLength = d.object(forKey: "panelLength") as? Double ?? 640
+        fitToContent = d.object(forKey: "fitToContent") as? Bool ?? true
+        tabPosition = d.object(forKey: "edgeFraction") as? Double ?? 0.5
+    }
+
+    func resetLayout() {
+        panelPosition = .center
+        panelWidth = 860
+        panelLength = 640
+        fitToContent = true
+        tabPosition = 0.5
     }
 
     func start() {

@@ -11,7 +11,6 @@ enum Theme {
     static let field = dyn(dark: 0xFFFFFF, darkAlpha: 0.07, light: 0x000000, lightAlpha: 0.05)
     static let hover = dyn(dark: 0xFFFFFF, darkAlpha: 0.04, light: 0x000000, lightAlpha: 0.035)
     static let hairline = dyn(dark: 0xFFFFFF, darkAlpha: 0.08, light: 0x000000, lightAlpha: 0.09)
-    static let rim = dyn(dark: 0xFFFFFF, darkAlpha: 0.12, light: 0x000000, lightAlpha: 0.14)
 
     static let text = dyn(dark: 0xF4F4F3, light: 0x111111)
     static let text2 = dyn(dark: 0xA3A3A0, light: 0x55554F)

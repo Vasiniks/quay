@@ -1,5 +1,5 @@
-// Renders Quay's app icon: three isometric blocks on a network tree, the
-// server lit yellow, on the standard macOS tile.
+// Renders Quay's app icon: a tower of three isometric slabs, the top one lit
+// yellow, centred on the standard macOS tile.
 // Usage: swift scripts/make-icon.swift Resources/AppIcon.iconset
 import AppKit
 
@@ -9,13 +9,11 @@ func rgb(_ hex: UInt32) -> CGColor {
 }
 
 /// Glyph geometry in 0…100 units across the tile body, y pointing down.
-/// Keep in sync with `QuayMark` in Sources/Quay/Components.swift.
+/// Slab centres are top-face centres; the stack spans y 10.4…89.6, x 23…77,
+/// so it sits dead centre. Keep in sync with `QuayMark` in Components.swift.
 enum Glyph {
-    static let a: CGFloat = 15, b: CGFloat = 15 * 0.577, t: CGFloat = 7.5
-    static let top = CGPoint(x: 50, y: 28.5)
-    static let left = CGPoint(x: 27, y: 64.5), right = CGPoint(x: 73, y: 64.5)
-    static let junction = CGPoint(x: 50, y: 64.5 - 23 * 0.577)
-    static let link: CGFloat = 4.6
+    static let a: CGFloat = 27, b: CGFloat = 27 * 0.57735, t: CGFloat = 8
+    static let centres: [CGFloat] = [66, 46, 26]   // bottom → top
 }
 
 func render(_ px: Int) -> Data {
@@ -59,29 +57,21 @@ func render(_ px: Int) -> Data {
                   color: NSColor.black.withAlphaComponent(0.55).cgColor)
     ctx.beginTransparencyLayer(auxiliaryInfo: nil)
 
-    // Links run under the blocks.
-    ctx.setStrokeColor(NSColor(white: 1, alpha: 0.92).cgColor)
-    ctx.setLineWidth(Glyph.link * u); ctx.setLineCap(.round); ctx.setLineJoin(.round)
-    ctx.move(to: P(Glyph.top.x, Glyph.top.y)); ctx.addLine(to: P(Glyph.junction.x, Glyph.junction.y))
-    ctx.move(to: P(Glyph.left.x, Glyph.left.y)); ctx.addLine(to: P(Glyph.junction.x, Glyph.junction.y))
-    ctx.addLine(to: P(Glyph.right.x, Glyph.right.y))
-    ctx.strokePath()
-
-    func cube(_ c: CGPoint, _ topC: CGColor, _ leftC: CGColor, _ rightC: CGColor) {
-        let a = Glyph.a, b = Glyph.b, t = Glyph.t
+    func slab(_ cy: CGFloat, _ topC: CGColor, _ leftC: CGColor, _ rightC: CGColor) {
+        let a = Glyph.a, b = Glyph.b, t = Glyph.t, cx: CGFloat = 50
         func poly(_ pts: [(CGFloat, CGFloat)], _ col: CGColor) {
             ctx.beginPath()
-            ctx.move(to: P(c.x + pts[0].0, c.y + pts[0].1))
-            for p in pts.dropFirst() { ctx.addLine(to: P(c.x + p.0, c.y + p.1)) }
+            ctx.move(to: P(cx + pts[0].0, cy + pts[0].1))
+            for p in pts.dropFirst() { ctx.addLine(to: P(cx + p.0, cy + p.1)) }
             ctx.closePath(); ctx.setFillColor(col); ctx.fillPath()
         }
         poly([(-a, 0), (0, b), (0, b + t), (-a, t)], leftC)
         poly([(0, b), (a, 0), (a, t), (0, b + t)], rightC)
         poly([(0, -b), (a, 0), (0, b), (-a, 0)], topC)
     }
-    cube(Glyph.left, rgb(0xFFFFFF), rgb(0xC4C4C9), rgb(0x909096))
-    cube(Glyph.right, rgb(0xFFFFFF), rgb(0xC4C4C9), rgb(0x909096))
-    cube(Glyph.top, rgb(0xFFCC00), rgb(0xD9A300), rgb(0xB88900))
+    slab(Glyph.centres[0], rgb(0xFFFFFF), rgb(0xC9C9CE), rgb(0x96969C))
+    slab(Glyph.centres[1], rgb(0xFFFFFF), rgb(0xC9C9CE), rgb(0x96969C))
+    slab(Glyph.centres[2], rgb(0xFFCC00), rgb(0xDDA600), rgb(0xB88900))
 
     ctx.endTransparencyLayer()
     ctx.restoreGState()

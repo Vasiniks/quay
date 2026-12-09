@@ -97,6 +97,7 @@ final class EdgeController {
     /// The pointer has been over the open dashboard at least once. Until then
     /// (opened from the hotkey, cursor elsewhere) leaving can't mean anything.
     private var pointerVisited = false
+    private var seenLayoutRevision = 0
     /// Clicked or typed in it: still collapses when you leave, just less eagerly.
     private var interacted = false
     private var hoverSince: Date?
@@ -413,6 +414,12 @@ final class EdgeController {
 
         case .expanded:
             if model.approach != 0 { model.approach = 0 }
+            // A layout change just moved the panel: don't count the cursor as
+            // having left until it has been over the new frame.
+            if store.layoutRevision != seenLayoutRevision {
+                seenLayoutRevision = store.layoutRevision
+                pointerVisited = false
+            }
             let inside = pointerInside(pad: 14)
             if inside { pointerVisited = true }
             // Only pinning keeps it open regardless of the pointer. Clicking

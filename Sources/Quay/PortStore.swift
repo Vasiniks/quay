@@ -117,13 +117,10 @@ final class PortStore: ObservableObject {
         tabPosition = d.object(forKey: "edgeFraction") as? Double ?? 0.5
     }
 
-    func resetLayout() {
-        panelPosition = .center
-        panelWidth = 860
-        panelLength = 640
-        fitToContent = true
-        tabPosition = 0.5
-    }
+    /// Bumped when layout settings are applied, so the edge controller can
+    /// keep the panel open while it resizes away from the cursor.
+    private(set) var layoutRevision = 0
+    func layoutApplied() { layoutRevision += 1 }
 
     func start() {
         refresh()

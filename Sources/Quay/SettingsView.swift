@@ -5,13 +5,27 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var store: PortStore
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    /// Layout edits are staged here and only reach the panel on Apply, so the
+    /// panel doesn't resize under the cursor while you drag a slider.
+    @State private var draft: LayoutDraft
+
+    init(store: PortStore) {
+        self.store = store
+        _draft = State(initialValue: LayoutDraft(store))
+    }
+
+    private var dirty: Bool { draft != LayoutDraft(store) }
+
+    private func apply() {
+        withAnimation(.smooth(duration: 0.25)) { draft.write(to: store) }
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 section("Layout") {
                     row("Panel position", "Where the open panel sits on the right edge.") {
-                        Picker("", selection: $store.panelPosition) {
+                        Picker("", selection: $draft.position) {
                             ForEach(PanelPosition.allCases) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
@@ -19,25 +33,35 @@ struct SettingsView: View {
                         .frame(width: 300)
                     }
                     row("Width", nil) {
-                        slider($store.panelWidth, 520...1400, step: 20) { "\(Int($0)) pt" }
+                        slider($draft.width, 520...1400, step: 20) { "\(Int($0)) pt" }
                     }
                     row("Length", "The tallest the panel gets.") {
-                        slider($store.panelLength, 320...1100, step: 20) { "\(Int($0)) pt" }
+                        slider($draft.length, 320...1100, step: 20) { "\(Int($0)) pt" }
                     }
                     row("Fit to rows", "Shrink to the list when there are only a few rows.") {
-                        Toggle("", isOn: $store.fitToContent).labelsHidden().toggleStyle(.switch)
+                        Toggle("", isOn: $draft.fit).labelsHidden().toggleStyle(.switch)
                     }
                     row("Tab position", "Where the tab sits on the edge. You can also drag it.") {
                         // Stored 0 = bottom; shown top → bottom, like the screen.
-                        slider(Binding(get: { 1 - store.tabPosition }, set: { store.tabPosition = 1 - $0 }),
+                        slider(Binding(get: { 1 - draft.tab }, set: { draft.tab = 1 - $0 }),
                                0...1, step: 0.01) { v in
                             v < 0.03 ? "Top" : v > 0.97 ? "Bottom" : abs(v - 0.5) < 0.02 ? "Middle" : "\(Int(v * 100))%"
                         }
                     }
-                    HStack {
+                    HStack(spacing: 8) {
                         Spacer().frame(width: 170)
-                        PillButton(title: "Reset layout", symbol: "arrow.counterclockwise") {
-                            withAnimation(.smooth(duration: 0.25)) { store.resetLayout() }
+                        PillButton(title: "Apply", symbol: "checkmark", primary: dirty) { apply() }
+                            .disabled(!dirty)
+                            .opacity(dirty ? 1 : 0.45)
+                        PillButton(title: "Revert") { draft = LayoutDraft(store) }
+                            .disabled(!dirty)
+                            .opacity(dirty ? 1 : 0.45)
+                        PillButton(title: "Defaults", symbol: "arrow.counterclockwise") { draft = .defaults }
+                        if dirty {
+                            Text("Not applied yet")
+                                .font(Theme.sans(10.5))
+                                .foregroundStyle(Theme.yellowText)
+                                .padding(.leading, 4)
                         }
                     }
                 }
@@ -89,6 +113,11 @@ struct SettingsView: View {
         }
         .scrollIndicators(.never)
         .tint(Theme.yellow)
+        // Dragging the tab changes the stored position; follow it unless
+        // there are unapplied edits.
+        .onChange(of: store.tabPosition) { old, new in
+            if abs(draft.tab - old) < 0.0001 { draft.tab = new }
+        }
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
@@ -120,7 +149,10 @@ struct SettingsView: View {
     private func slider(_ value: Binding<Double>, _ range: ClosedRange<Double>, step: Double,
                         label: @escaping (Double) -> String) -> some View {
         HStack(spacing: 12) {
-            Slider(value: value, in: range, step: step)
+            // No `step:` here: on macOS that draws a tick mark per step.
+            Slider(value: Binding(get: { value.wrappedValue },
+                                  set: { value.wrappedValue = ($0 / step).rounded() * step }),
+                   in: range)
                 .controlSize(.small)
                 .frame(width: 240)
             Text(verbatim: label(value.wrappedValue))
@@ -128,5 +160,34 @@ struct SettingsView: View {
                 .foregroundStyle(Theme.text2)
                 .frame(width: 64, alignment: .leading)
         }
+    }
+}
+
+/// Staged layout values for the Settings page.
+struct LayoutDraft: Equatable {
+    var position: PanelPosition
+    var width: Double
+    var length: Double
+    var fit: Bool
+    var tab: Double
+
+    static let defaults = LayoutDraft(position: .center, width: 860, length: 640, fit: true, tab: 0.5)
+
+    init(position: PanelPosition, width: Double, length: Double, fit: Bool, tab: Double) {
+        self.position = position; self.width = width; self.length = length; self.fit = fit; self.tab = tab
+    }
+
+    @MainActor init(_ s: PortStore) {
+        self.init(position: s.panelPosition, width: s.panelWidth, length: s.panelLength,
+                  fit: s.fitToContent, tab: s.tabPosition)
+    }
+
+    @MainActor func write(to s: PortStore) {
+        s.panelPosition = position
+        s.panelWidth = width
+        s.panelLength = length
+        s.fitToContent = fit
+        s.tabPosition = tab
+        s.layoutApplied()
     }
 }

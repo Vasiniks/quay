@@ -55,11 +55,6 @@ enum Actions {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Working directory — readable only for our own processes.
-    static func cwd(_ pid: Int32) -> String? {
-        let out = Shell.run("/usr/sbin/lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"])
-        return out.split(separator: "\n").first { $0.hasPrefix("n/") }.map { String($0.dropFirst()) }
-    }
 }
 
 /// System-wide hotkey via Carbon (no Accessibility permission needed).

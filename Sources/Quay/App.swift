@@ -48,8 +48,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // Local monitors are delivered on the main thread.
             guard let self else { return event }
-            return MainActor.assumeIsolated { self.handleKey(event) }
+            nonisolated(unsafe) let e = event
+            nonisolated(unsafe) var result: NSEvent?
+            MainActor.assumeIsolated { result = self.handleKey(e) }
+            return result
         }
 
         // ⌥⌘P: summon / dismiss from anywhere.

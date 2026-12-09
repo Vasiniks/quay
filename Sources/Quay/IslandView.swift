@@ -41,7 +41,7 @@ struct IslandView: View {
                     DashboardView(store: store, edge: edge)
                         .frame(width: full.width, height: full.height)
                                                 .opacity(dashOpacity)
-                        .frame(width: size.width, height: size.height, alignment: .trailing)
+                        .frame(width: size.width, height: size.height, alignment: .topTrailing)
                         .allowsHitTesting(edge.isExpanded && t > 0.9)
                 }
             }

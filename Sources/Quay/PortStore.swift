@@ -25,28 +25,11 @@ struct PortEvent: Equatable, Identifiable {
     let exposed: Bool
 }
 
-/// Small fixed-size history per pid for sparklines.
-struct Series {
-    private(set) var values: [Double] = []
-    let capacity: Int
-    init(capacity: Int = 48) { self.capacity = capacity }
-    mutating func push(_ v: Double) {
-        values.append(v)
-        if values.count > capacity { values.removeFirst(values.count - capacity) }
-    }
-    var last: Double { values.last ?? 0 }
-}
-
 @MainActor
 final class PortStore: ObservableObject {
     // Data
     @Published private(set) var snapshot = Snapshot()
     @Published private(set) var pendingEvents: [PortEvent] = []
-    private(set) var cpuHistory: [Int32: Series] = [:]
-    private(set) var memHistory: [Int32: Series] = [:]
-    private(set) var netHistory: [Int32: Series] = [:]   // bytes/s
-    private var lastBytes: [Int32: UInt64] = [:]
-    private var lastScanAt: Date?
     /// When each socket id first appeared (absent for sockets present at launch).
     private var firstSeen: [String: Date] = [:]
     private var hasScanned = false
@@ -119,30 +102,6 @@ final class PortStore: ObservableObject {
     }
 
     private func ingest(_ snap: Snapshot) {
-        let dt = lastScanAt.map { snap.takenAt.timeIntervalSince($0) } ?? 0
-        lastScanAt = snap.takenAt
-
-        // Per-pid history.
-        var bytes: [Int32: UInt64] = [:]
-        for s in snap.sockets { bytes[s.pid, default: 0] += s.rxBytes + s.txBytes }
-        for (pid, p) in snap.processes {
-            cpuHistory[pid, default: Series()].push(p.cpu)
-            memHistory[pid, default: Series()].push(Double(p.rssKB) * 1024)
-            let now = bytes[pid] ?? 0
-            if dt > 0, let before = lastBytes[pid] {
-                // Closed sockets drop out of the sum; never report negative.
-                let rate = now > before ? Double(now - before) / dt : 0
-                netHistory[pid, default: Series()].push(rate)
-            } else {
-                netHistory[pid, default: Series()].push(0)
-            }
-        }
-        lastBytes = bytes
-        let live = Set(snap.processes.keys)
-        cpuHistory = cpuHistory.filter { live.contains($0.key) }
-        memHistory = memHistory.filter { live.contains($0.key) }
-        netHistory = netHistory.filter { live.contains($0.key) }
-
         diffListeners(snap)
         let now = Date()
         let ids = Set(snap.sockets.map(\.id))
@@ -203,18 +162,6 @@ final class PortStore: ObservableObject {
     // MARK: Derived views
 
     func process(_ pid: Int32) -> ProcessRecord? { snapshot.processes[pid] }
-
-    var stats: (listening: Int, connections: Int, udp: Int, processes: Int, exposed: Int, total: Int) {
-        let socks = snapshot.sockets.filter { passesSystem($0) }
-        let listeningPorts = Set(socks.filter(\.isListening).compactMap(\.localPort))
-        let exposed = Set(socks.filter { $0.isListening && $0.isExposed }.compactMap(\.localPort))
-        return (listeningPorts.count,
-                socks.filter { $0.transport == .tcp && $0.state == .established }.count,
-                socks.filter { $0.transport == .udp }.count,
-                Set(socks.map(\.pid)).count,
-                exposed.count,
-                socks.count)
-    }
 
     private func passesSystem(_ s: SocketEntry) -> Bool {
         guard hideSystem else { return true }
@@ -284,8 +231,6 @@ final class PortStore: ObservableObject {
     }
 
     func count(_ f: SocketFilter) -> Int { rows(for: f, query: "").count }
-
-    func traffic(_ pid: Int32) -> Double { netHistory[pid]?.last ?? 0 }
 
     private func comparator(_ a: SocketEntry, _ b: SocketEntry) -> Bool {
         let pa = snapshot.processes[a.pid], pb = snapshot.processes[b.pid]

@@ -183,12 +183,13 @@ private struct Details: View {
         let pid = process.pid
         command = process.command
         cwd = process.cwd
+        // The scan already has command + cwd; only fall back to ps when it didn't.
+        let needsCommand = process.command.isEmpty
         let r = await Task.detached(priority: .userInitiated) {
-            (Actions.commandLine(pid), Actions.cwd(pid), LibProc.ancestry(pid))
+            (needsCommand ? Actions.commandLine(pid) : nil, LibProc.ancestry(pid))
         }.value
-        command = r.0
-        cwd = r.1 ?? process.cwd
-        parents = r.2
+        if let c = r.0 { command = c }
+        parents = r.1
     }
 }
 

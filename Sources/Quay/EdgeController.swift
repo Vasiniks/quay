@@ -313,15 +313,40 @@ final class EdgeController {
                           width: toastSize.width, height: toastSize.height)
         case .expanded:
             let size = dashboardSize(vf)
-            var top = cy + size.height / 2
-            top = min(vf.maxY - expandedMargin, max(vf.minY + expandedMargin + size.height, top))
+            // Anchor the TOP edge where a full-height panel would sit, so the
+            // header stays put while the body grows/shrinks with its rows.
+            let maxH = maxDashboardHeight(vf)
+            var top = cy + maxH / 2
+            top = min(vf.maxY - expandedMargin, max(vf.minY + expandedMargin + maxH, top))
             return NSRect(x: vf.maxX - expandedMargin - size.width, y: top - size.height,
                           width: size.width, height: size.height)
         }
     }
 
+    private func maxDashboardHeight(_ vf: NSRect) -> CGFloat {
+        min(560, vf.height - 2 * expandedMargin)
+    }
+
+    /// Visible row count, refreshed at most 5×/s (it's a filter + sort).
+    private var rowCount = 0
+    private var rowCountAt = 0.0
+    private func currentRowCount() -> Int {
+        let now = CACurrentMediaTime()
+        if now - rowCountAt > 0.2 {
+            rowCount = store.visibleSockets.count
+            rowCountAt = now
+        }
+        return rowCount
+    }
+
     private func dashboardSize(_ vf: NSRect) -> CGSize {
-        let s = CGSize(width: min(820, vf.width - 60), height: min(540, vf.height - 2 * expandedMargin))
+        // Fit the content: 46pt bar + 28pt rows + padding; taller when the
+        // inspector is open so its details have room.
+        let rows = currentRowCount()
+        var h: CGFloat = 46 + 12 + CGFloat(max(rows, 1)) * 28 + (rows == 0 ? 90 : 0)
+        if store.selectedPID != nil { h = max(h, 470) }
+        h = max(170, min(h, maxDashboardHeight(vf)))
+        let s = CGSize(width: min(820, vf.width - 60), height: h)
         if model.dashboardSize != s { model.dashboardSize = s }
         return s
     }
@@ -396,6 +421,8 @@ final class EdgeController {
     private func updateToasts() {
         switch model.phase {
         case .expanded:
+            // You're looking at the list already; don't replay these as toasts later.
+            if !store.pendingEvents.isEmpty { store.clearEvents() }
             return
         case .toast:
             if Date() > toastUntil {

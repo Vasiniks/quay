@@ -38,7 +38,7 @@ private struct TopBar: View {
     var body: some View {
         HStack(spacing: 20) {
             HStack(spacing: 7) {
-                QuayMark(size: 17)
+                QuayMark(size: 20)
                 Text("Quay").font(Theme.sans(13.5, .semibold)).foregroundStyle(Theme.text)
             }
 

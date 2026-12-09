@@ -21,28 +21,39 @@ struct IslandShape: Shape {
 /// listening dot, and a pier crossing out of it — a Q.
 struct QuayMark: View {
     var size: CGFloat = 16
-    var pier: Color = Theme.text
+    var ink: Color = Theme.text
 
+    /// Same geometry as scripts/make-icon.swift (0…100 units, y down),
+    /// cropped to the glyph's own bounds (x 12…88, y ~19.8…80.2).
     var body: some View {
         Canvas { ctx, sz in
-            let s = min(sz.width, sz.height)
-            let c = CGPoint(x: s * 0.46, y: s * 0.46)
-            let r = s * 0.33
-            let w = s * 0.13
-            // Pier
-            var t = CGAffineTransform(translationX: c.x, y: c.y).rotated(by: .pi / 4)
-            let pierRect = CGRect(x: r * 0.55, y: -w * 0.46, width: r * 1.15, height: w * 0.92)
-            ctx.fill(Path(roundedRect: pierRect, cornerRadius: w / 2).applying(t), with: .color(pier))
-            t = .identity
-            // Ring with a gap where the pier exits
-            var ring = Path()
-            let gap = 0.36
-            ring.addArc(center: c, radius: r, startAngle: .radians(.pi / 4 + gap),
-                        endAngle: .radians(.pi / 4 - gap + 2 * .pi), clockwise: false)
-            ctx.stroke(ring, with: .color(Theme.yellow), style: StrokeStyle(lineWidth: w, lineCap: .round))
-            let d = s * 0.15
-            ctx.fill(Path(ellipseIn: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)),
-                     with: .color(Theme.yellow))
+            let a: CGFloat = 15, b: CGFloat = 15 * 0.577, t: CGFloat = 7.5
+            let minX: CGFloat = 12, minY: CGFloat = 28.5 - b, span: CGFloat = 76
+            let u = min(sz.width, sz.height) / span
+            let dy = (sz.height - (64.5 + b + t - minY) * u) / 2
+            func P(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: (x - minX) * u, y: (y - minY) * u + dy) }
+            let top = CGPoint(x: 50, y: 28.5), l = CGPoint(x: 27, y: 64.5), r = CGPoint(x: 73, y: 64.5)
+            let j = CGPoint(x: 50, y: 64.5 - 23 * 0.577)
+
+            var links = Path()
+            links.move(to: P(top.x, top.y)); links.addLine(to: P(j.x, j.y))
+            links.move(to: P(l.x, l.y)); links.addLine(to: P(j.x, j.y)); links.addLine(to: P(r.x, r.y))
+            ctx.stroke(links, with: .color(ink.opacity(0.85)),
+                       style: StrokeStyle(lineWidth: max(1, 4.6 * u), lineCap: .round, lineJoin: .round))
+
+            func cube(_ c: CGPoint, _ faces: (Color, Color, Color)) {
+                func poly(_ pts: [(CGFloat, CGFloat)]) -> Path {
+                    var p = Path()
+                    p.addLines(pts.map { P(c.x + $0.0, c.y + $0.1) }); p.closeSubpath()
+                    return p
+                }
+                ctx.fill(poly([(-a, 0), (0, b), (0, b + t), (-a, t)]), with: .color(faces.1))
+                ctx.fill(poly([(0, b), (a, 0), (a, t), (0, b + t)]), with: .color(faces.2))
+                ctx.fill(poly([(0, -b), (a, 0), (0, b), (-a, 0)]), with: .color(faces.0))
+            }
+            let client = (ink, ink.opacity(0.72), ink.opacity(0.5))
+            cube(l, client); cube(r, client)
+            cube(top, (Theme.yellow, Color(hex: 0xD9A300), Color(hex: 0xB88900)))
         }
         .frame(width: size, height: size)
     }

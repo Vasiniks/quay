@@ -11,7 +11,7 @@ enum SocketFilter: String, CaseIterable, Identifiable {
 }
 
 enum SortKey: String {
-    case port, process, pid, cpu, mem, state, traffic
+    case port, process, pid, cpu, mem, state, traffic, uptime
 }
 
 /// A "port opened / closed" event surfaced as a toast while collapsed.
@@ -54,10 +54,19 @@ final class PortStore: ObservableObject {
         didSet { UserDefaults.standard.set(toastsEnabled, forKey: "toastsEnabled") }
     }
     @Published var paused = false
+    /// When on, nothing is scanned while the panel is tucked away: zero
+    /// background work, at the cost of the pill count and site alerts.
+    /// Opening the panel scans at once, then every `refreshInterval`.
+    @Published var refreshOnlyWhenOpen: Bool {
+        didSet {
+            UserDefaults.standard.set(refreshOnlyWhenOpen, forKey: "refreshOnlyWhenOpen")
+            restartTimer()
+        }
+    }
 
     private var timer: Timer?
-    /// Set by the edge controller. Collapsed, only the pill count and site
-    /// alerts need data, so scans slow down to save CPU.
+    /// Set by the edge controller. Collapsed, scans either stop entirely
+    /// (refreshOnlyWhenOpen) or slow to every 3s for the pill and alerts.
     var isVisible = false {
         didSet { if isVisible != oldValue { restartTimer(); if isVisible { refresh() } } }
     }
@@ -70,6 +79,7 @@ final class PortStore: ObservableObject {
         hideSystem = d.object(forKey: "hideSystem") as? Bool ?? false
         refreshInterval = d.object(forKey: "refreshInterval") as? Double ?? 1.5
         toastsEnabled = d.object(forKey: "toastsEnabled") as? Bool ?? true
+        refreshOnlyWhenOpen = d.object(forKey: "refreshOnlyWhenOpen") as? Bool ?? true
     }
 
     func start() {
@@ -79,6 +89,8 @@ final class PortStore: ObservableObject {
 
     private func restartTimer() {
         timer?.invalidate()
+        timer = nil
+        if !isVisible && refreshOnlyWhenOpen { return }
         let interval = isVisible ? refreshInterval : max(3, refreshInterval)
         let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -245,6 +257,7 @@ final class PortStore: ObservableObject {
         case .mem: return ord(pa?.rssKB ?? 0, pb?.rssKB ?? 0, tie: tie)
         case .state: return ord(a.state?.rawValue ?? "", b.state?.rawValue ?? "", tie: tie)
         case .traffic: return ord(a.rxBytes + a.txBytes, b.rxBytes + b.txBytes, tie: tie)
+        case .uptime: return ord(pa?.elapsed ?? 0, pb?.elapsed ?? 0, tie: tie)
         case .process:
             return ord((pa?.name ?? a.processHint).lowercased(), (pb?.name ?? b.processHint).lowercased(), tie: tie)
         }

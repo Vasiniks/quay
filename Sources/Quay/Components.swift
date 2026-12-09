@@ -17,9 +17,40 @@ struct IslandShape: Shape {
     }
 }
 
-/// Plain text button: dim until hovered.
-struct TextButton: View {
-    let title: String
+/// Quay's mark (same geometry as the app icon): a yellow ring with a
+/// listening dot, and a pier crossing out of it — a Q.
+struct QuayMark: View {
+    var size: CGFloat = 16
+    var pier: Color = Theme.text
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height)
+            let c = CGPoint(x: s * 0.46, y: s * 0.46)
+            let r = s * 0.33
+            let w = s * 0.13
+            // Pier
+            var t = CGAffineTransform(translationX: c.x, y: c.y).rotated(by: .pi / 4)
+            let pierRect = CGRect(x: r * 0.55, y: -w * 0.46, width: r * 1.15, height: w * 0.92)
+            ctx.fill(Path(roundedRect: pierRect, cornerRadius: w / 2).applying(t), with: .color(pier))
+            t = .identity
+            // Ring with a gap where the pier exits
+            var ring = Path()
+            let gap = 0.36
+            ring.addArc(center: c, radius: r, startAngle: .radians(.pi / 4 + gap),
+                        endAngle: .radians(.pi / 4 - gap + 2 * .pi), clockwise: false)
+            ctx.stroke(ring, with: .color(Theme.yellow), style: StrokeStyle(lineWidth: w, lineCap: .round))
+            let d = s * 0.15
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)),
+                     with: .color(Theme.yellow))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Small borderless icon button with hover state.
+struct IconButton: View {
+    let symbol: String
     var color: Color = Theme.text2
     var help: String = ""
     let action: () -> Void
@@ -27,10 +58,44 @@ struct TextButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(Theme.sans(12))
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(hovering ? Theme.text : color)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(hovering ? Theme.field : .clear))
                 .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
+    }
+}
+
+/// Footer action button. `primary` is the single yellow call to action.
+struct PillButton: View {
+    let title: String
+    var symbol: String? = nil
+    var primary = false
+    var destructive = false
+    var help: String = ""
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)) }
+                if !title.isEmpty { Text(title).font(Theme.sans(11.5, .medium)).lineLimit(1) }
+            }
+            .foregroundStyle(primary ? Theme.onYellow : (destructive ? Theme.red : Theme.text))
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(primary ? Theme.yellow.opacity(hovering ? 0.88 : 1) : (hovering ? Theme.hover : Theme.field))
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -55,14 +120,15 @@ struct CopyableText: View {
     let text: String
     var display: String? = nil
     var font: Font = Theme.mono(11)
-    var color: Color = Theme.text2
+    var color: Color = Theme.text
     @State private var copied = false
     @State private var hovering = false
 
     var body: some View {
-        Text(copied ? "Copied" : (display ?? text))
+        Text(verbatim: copied ? "Copied" : (display ?? text))
             .font(font)
-            .foregroundStyle(hovering || copied ? Theme.text : color)
+            .foregroundStyle(copied ? Theme.yellowText : (hovering ? Theme.text : color))
+            .underline(hovering && !copied, color: Theme.text3)
             .lineLimit(1)
             .truncationMode(.middle)
             .contentShape(Rectangle())

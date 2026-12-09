@@ -88,6 +88,14 @@ enum Scanner {
     nonisolated(unsafe) private static var scanCount = 0
     private static let stateLock = NSLock()
 
+    static let bootTime: Date = {
+        var tv = timeval()
+        var size = MemoryLayout<timeval>.size
+        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        guard sysctl(&mib, 2, &tv, &size, nil, 0) == 0 else { return .distantPast }
+        return Date(timeIntervalSince1970: TimeInterval(tv.tv_sec))
+    }()
+
     /// Own processes are read straight from the kernel (libproc), no spawns.
     /// Other users' processes need `ps`; that's the expensive part of a scan,
     /// so it runs for them only every third scan or when a pid is new.
@@ -145,6 +153,11 @@ enum Scanner {
             map[pid]?.elapsed = c.elapsed + now.timeIntervalSince(c.at)
             map[pid]?.command = c.command
         }
+
+        // Early-boot processes carry a bogus start time (before the clock was
+        // set), which reads as "57 years". Nothing has run longer than the system.
+        let sinceBoot = now.timeIntervalSince(bootTime)
+        for pid in map.keys where map[pid]!.elapsed > sinceBoot { map[pid]!.elapsed = sinceBoot }
 
         let live = Set(pids)
         cpuSamples = cpuSamples.filter { live.contains($0.key) }

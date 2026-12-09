@@ -1,41 +1,37 @@
 import AppKit
 import SwiftUI
 
-/// Quay's visual language: an ink-black instrument panel with sodium-lamp
-/// amber for listeners (the thing you came to see), cool cyan for live
-/// connections, violet for datagrams. Everything else steps back in greys.
+/// Quay's visual language: system black/white (follows Light/Dark) with
+/// one accent, signal yellow, spent only where it means something — your
+/// sites, the selection, the primary action, and exposure warnings.
 enum Theme {
-    static let ink = Color(hex: 0x08090B)
-    static let shell = Color(hex: 0x0C0D10)
-    static let surface = Color(hex: 0x121419)
-    static let raised = Color(hex: 0x181B21)
-    static let hover = Color.white.opacity(0.035)
-    static let selection = Color(hex: 0xFFB547).opacity(0.10)
-    static let hairline = Color.white.opacity(0.07)
-    static let hairlineStrong = Color.white.opacity(0.12)
+    static let bg = dyn(dark: 0x0B0B0C, light: 0xFCFCFB)
+    static let ink = bg
+    static let raised = dyn(dark: 0x161618, light: 0xF2F2F0)
+    static let field = dyn(dark: 0xFFFFFF, darkAlpha: 0.07, light: 0x000000, lightAlpha: 0.05)
+    static let hover = dyn(dark: 0xFFFFFF, darkAlpha: 0.04, light: 0x000000, lightAlpha: 0.035)
+    static let hairline = dyn(dark: 0xFFFFFF, darkAlpha: 0.08, light: 0x000000, lightAlpha: 0.09)
+    static let rim = dyn(dark: 0xFFFFFF, darkAlpha: 0.12, light: 0x000000, lightAlpha: 0.14)
 
-    static let text = Color(hex: 0xE9EAEC)
-    static let text2 = Color(hex: 0x9097A1)
-    static let text3 = Color(hex: 0x5C626C)
-    static let text4 = Color(hex: 0x3A3F47)
+    static let text = dyn(dark: 0xF4F4F3, light: 0x111111)
+    static let text2 = dyn(dark: 0xA3A3A0, light: 0x55554F)
+    static let text3 = dyn(dark: 0x6B6B68, light: 0x8E8E88)
 
-    static let sodium = Color(hex: 0xFFB547)
-    static let cyan = Color(hex: 0x5CD0FF)
-    static let violet = Color(hex: 0xB79BFF)
-    static let mint = Color(hex: 0x5EE3A1)
-    static let red = Color(hex: 0xFF5F57)
-    static let rose = Color(hex: 0xFF7A90)
+    /// Fill yellow (identical in both appearances) and a text-safe variant
+    /// (deepened on light backgrounds so it stays readable).
+    static let yellow = Color(hex: 0xFFCC00)
+    static let yellowText = dyn(dark: 0xFFCC00, light: 0xA87800)
+    static let selection = dyn(dark: 0xFFCC00, darkAlpha: 0.12, light: 0xFFCC00, lightAlpha: 0.20)
+    static let onYellow = Color(hex: 0x111111)
+    static let red = dyn(dark: 0xFF5F57, light: 0xD92D20)
 
-    static func tint(for s: SocketEntry) -> Color {
-        if s.transport == .udp { return violet }
-        switch s.state {
-        case .listen: return sodium
-        case .established: return cyan
-        case .closeWait, .lastAck, .closing: return rose
-        case .timeWait, .finWait1, .finWait2, .closed: return text3
-        case .synSent, .synReceived: return mint
-        default: return text2
-        }
+    private static func dyn(dark: UInt32, darkAlpha: CGFloat = 1, light: UInt32, lightAlpha: CGFloat = 1) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let hex = isDark ? dark : light
+            return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: isDark ? darkAlpha : lightAlpha)
+        })
     }
 
     // Type. SF Mono for anything you might copy or compare digit-by-digit;
@@ -94,6 +90,15 @@ enum Fmt {
         if s < 3600 { return "\(s / 60)m \(s % 60)s" }
         if s < 86400 { return "\(s / 3600)h \((s % 3600) / 60)m" }
         return "\(s / 86400)d \((s % 86400) / 3600)h"
+    }
+
+    /// Compact uptime for table cells: "42s", "17m", "3h", "12d".
+    static func short(_ s: TimeInterval) -> String {
+        let s = Int(s)
+        if s < 60 { return "\(s)s" }
+        if s < 3600 { return "\(s / 60)m" }
+        if s < 86400 { return "\(s / 3600)h" }
+        return "\(s / 86400)d"
     }
 
     /// Abbreviates $HOME to ~.

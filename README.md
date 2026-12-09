@@ -1,3 +1,5 @@
+<img src="Resources/AppIcon-1024.png" width="128" alt="Quay icon">
+
 # Quay
 
 A native macOS port monitor that lives in a pill tucked against the right edge of your screen. Push the cursor into the edge and it springs open into a full dashboard. Move away and it tucks itself back in.
@@ -8,6 +10,13 @@ A native macOS port monitor that lives in a pill tucked against the right edge o
 - **Exposure warnings**: listeners bound to all interfaces or a LAN address are flagged, because other machines on your network can reach them.
 - **Live toasts**: when a site starts or stops, the pill briefly grows into a toast (`5173 another-test started`).
 - **Actions**: open in browser, reveal in Finder, copy, terminate (SIGTERM, ⌥ for SIGKILL), and admin escalation for processes you don't own.
+
+## Settings
+
+- **Refresh only while open** (on by default): nothing is scanned while the panel is tucked away. Opening it scans immediately, then every *n* seconds (1, 1.5, 3 or 5). Turn it off to keep the pill count and site alerts live in the background (scanned every 3s while collapsed).
+- Site start/stop alerts, hiding system processes, launch at login.
+
+The UI follows the system Light/Dark appearance; yellow is the only accent.
 
 ## Build
 
@@ -26,6 +35,7 @@ Requires macOS 14+ and Swift 6 toolchain. `Quay --dump` prints the scanner's vie
 | ⏎ | open selected port in browser |
 | ⌘F | search |
 | ⌘1–3 | All / Sites / Connections |
+| ⌘P | pin open |
 | ⌘P | pin open |
 | ⌘⌫ | terminate (press twice) |
 | esc | clear search, then close |

@@ -113,7 +113,7 @@ final class EdgeController {
         self.panel = panel
         self.model = model
         self.store = store
-        fraction = CGFloat(UserDefaults.standard.object(forKey: "edgeFraction") as? Double ?? 0.62)
+        fraction = CGFloat(UserDefaults.standard.object(forKey: "edgeFraction") as? Double ?? 0.5)
         model.expand = { [weak self] sticky in self?.expand(sticky: sticky) }
         model.collapse = { [weak self] in self?.collapse() }
         model.dragPill = { [weak self] changed in self?.dragPill(changed: changed) }
@@ -312,19 +312,15 @@ final class EdgeController {
             return NSRect(x: vf.maxX - toastSize.width, y: cy - toastSize.height / 2,
                           width: toastSize.width, height: toastSize.height)
         case .expanded:
+            // Centred on the screen vertically, whatever height the rows need.
             let size = dashboardSize(vf)
-            // Anchor the TOP edge where a full-height panel would sit, so the
-            // header stays put while the body grows/shrinks with its rows.
-            let maxH = maxDashboardHeight(vf)
-            var top = cy + maxH / 2
-            top = min(vf.maxY - expandedMargin, max(vf.minY + expandedMargin + maxH, top))
-            return NSRect(x: vf.maxX - expandedMargin - size.width, y: top - size.height,
+            return NSRect(x: vf.maxX - expandedMargin - size.width, y: vf.midY - size.height / 2,
                           width: size.width, height: size.height)
         }
     }
 
     private func maxDashboardHeight(_ vf: NSRect) -> CGFloat {
-        min(560, vf.height - 2 * expandedMargin)
+        min(640, vf.height - 2 * expandedMargin)
     }
 
     /// Visible row count, refreshed at most 5×/s (it's a filter + sort).
@@ -343,10 +339,11 @@ final class EdgeController {
         // Fit the content: 46pt bar + 28pt rows + padding; taller when the
         // inspector is open so its details have room.
         let rows = currentRowCount()
-        var h: CGFloat = 46 + 12 + CGFloat(max(rows, 1)) * 28 + (rows == 0 ? 90 : 0)
-        if store.selectedPID != nil { h = max(h, 470) }
-        h = max(170, min(h, maxDashboardHeight(vf)))
-        let s = CGSize(width: min(820, vf.width - 60), height: h)
+        // top bar 46 + column header 26 + rows 30 + bottom pad 6 + status 24 (+ hairlines)
+        var h: CGFloat = 46 + 26 + CGFloat(max(rows, 1)) * 30 + 6 + 25 + (rows == 0 ? 60 : 0)
+        if store.selectedPID != nil { h = max(h, 520) }
+        h = max(200, min(h, maxDashboardHeight(vf)))
+        let s = CGSize(width: min(860, vf.width - 60), height: h)
         if model.dashboardSize != s { model.dashboardSize = s }
         return s
     }

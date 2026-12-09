@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.translatesAutoresizingMaskIntoConstraints = true
         host.autoresizingMask = [.width, .height]
         self.panel = panel
+        if CommandLine.arguments.contains("--light") { panel.appearance = NSAppearance(named: .aqua) }
 
         let controller = EdgeController(panel: panel, model: edge, store: store)
         self.controller = controller

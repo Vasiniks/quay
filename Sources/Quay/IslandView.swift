@@ -46,7 +46,7 @@ struct IslandView: View {
                 }
             }
             .clipShape(shape)
-            .overlay(shape.stroke(Color.white.opacity(0.1), lineWidth: 0.5))
+            .overlay(shape.stroke(Theme.rim, lineWidth: 0.5))
         }
         .ignoresSafeArea()
     }
@@ -62,21 +62,27 @@ private struct PillFace: View {
 
     var body: some View {
         let n = store.count(store.filter)
-        Text(verbatim: "\(n)")
-            .font(Theme.mono(n > 99 ? 8.5 : 10.5, .medium))
-            .foregroundStyle(n > 0 ? Theme.text : Theme.text3)
-            .minimumScaleFactor(0.6)
-            .lineLimit(1)
-            .padding(.leading, 2)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                    .onChanged { _ in edge.dragPill(true) }
-                    .onEnded { _ in edge.dragPill(false) }
-            )
-            .onTapGesture { edge.expand(true) }
-            .help("\(n) open ports. Push the cursor into the edge to open, or drag to move.")
+        let sites = store.count(.sites)
+        VStack(spacing: 4) {
+            Circle()
+                .fill(sites > 0 ? Theme.yellow : Theme.text3.opacity(0.5))
+                .frame(width: 5, height: 5)
+            Text(verbatim: "\(n)")
+                .font(Theme.mono(n > 99 ? 8.5 : 10, .semibold))
+                .foregroundStyle(Theme.text)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+        }
+        .padding(.leading, 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                .onChanged { _ in edge.dragPill(true) }
+                .onEnded { _ in edge.dragPill(false) }
+        )
+        .onTapGesture { edge.expand(true) }
+        .help("Quay: \(n) ports, \(sites) sites. Push the cursor into the edge to open; drag to move.")
     }
 }
 
@@ -89,19 +95,20 @@ private struct ToastFace: View {
     var body: some View {
         let opened = event.kind == .opened
         HStack(spacing: 8) {
+            Circle().fill(opened ? Theme.yellow : Theme.text3).frame(width: 6, height: 6)
             Text(verbatim: "\(event.port)")
-                .font(Theme.mono(13, .medium))
-                .foregroundStyle(Theme.text)
+                .font(Theme.mono(13, .semibold))
+                .foregroundStyle(opened ? Theme.yellowText : Theme.text2)
             Text(event.process)
-                .font(Theme.sans(12))
-                .foregroundStyle(Theme.text2)
+                .font(Theme.sans(12, .medium))
+                .foregroundStyle(Theme.text)
                 .lineLimit(1)
             Spacer(minLength: 4)
             Text(opened ? "started" : "stopped")
-                .font(Theme.sans(12))
-                .foregroundStyle(opened ? Theme.text2 : Theme.text3)
+                .font(Theme.sans(11.5))
+                .foregroundStyle(Theme.text2)
         }
-        .padding(.leading, 18)
+        .padding(.leading, 16)
         .padding(.trailing, 16)
     }
 }

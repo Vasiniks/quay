@@ -94,8 +94,11 @@ final class EdgeController {
     private let expandedMargin: CGFloat = 8
 
     // Pointer state
-    private enum OpenReason { case hover, sticky }
-    private var openReason: OpenReason = .hover
+    /// The pointer has been over the open dashboard at least once. Until then
+    /// (opened from the hotkey, cursor elsewhere) leaving can't mean anything.
+    private var pointerVisited = false
+    /// Clicked or typed in it: still collapses when you leave, just less eagerly.
+    private var interacted = false
     private var hoverSince: Date?
     private var outsideSince: Date?
     private var openedAt = Date.distantPast
@@ -121,7 +124,7 @@ final class EdgeController {
             // Clicking into the dashboard means you're working in it: stop
             // treating it as a hover peek that vanishes when the pointer drifts.
             guard let self, self.model.isExpanded else { return }
-            self.openReason = .sticky
+            self.interacted = true
         }
         NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.menuTracking = true }
@@ -164,9 +167,11 @@ final class EdgeController {
     // MARK: Public intents
 
     func expand(sticky: Bool) {
-        if sticky { openReason = .sticky }
+        if sticky { interacted = true }
         guard !model.isExpanded else { return }
-        if !sticky { openReason = .hover }
+        if !sticky { interacted = false }
+        pointerVisited = pointerInside(pad: 14)
+        menuTracking = false
         openedAt = Date()
         outsideSince = nil
         store.clearEvents()
@@ -399,17 +404,21 @@ final class EdgeController {
 
         case .expanded:
             if model.approach != 0 { model.approach = 0 }
-            guard openReason == .hover, !store.pinned, !menuTracking else { outsideSince = nil; return }
+            let inside = pointerInside(pad: 14)
+            if inside { pointerVisited = true }
+            // Only pinning keeps it open regardless of the pointer. Clicking
+            // inside no longer latches it open forever (that was the "it just
+            // stays there" bug); it only lengthens the grace period.
+            guard !store.pinned, pointerVisited else { outsideSince = nil; return }
             guard Date().timeIntervalSince(openedAt) > 0.35 else { outsideSince = nil; return }
-            // Selecting text or dragging out of the panel isn't leaving it.
-            if NSEvent.pressedMouseButtons != 0 { outsideSince = nil; return }
-            if pointerInside(pad: 14) {
-                outsideSince = nil
-            } else {
-                let since = outsideSince ?? Date()
-                outsideSince = since
-                if Date().timeIntervalSince(since) > 0.28 { collapse() }
-            }
+            if inside { outsideSince = nil; return }
+            // A menu popped out of the panel is still the panel; so is a drag
+            // (text selection) that started inside. Both pause the countdown.
+            if menuTracking || NSEvent.pressedMouseButtons != 0 { outsideSince = nil; return }
+            let since = outsideSince ?? Date()
+            outsideSince = since
+            let grace = interacted ? 0.6 : 0.28
+            if Date().timeIntervalSince(since) > grace { collapse() }
         }
     }
 

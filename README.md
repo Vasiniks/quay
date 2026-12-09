@@ -2,10 +2,11 @@
 
 A native macOS port monitor that lives in a pill tucked against the right edge of your screen. Push the cursor into the edge and it springs open into a full dashboard. Move away and it tucks itself back in.
 
+- **Sites filter**: just your local dev servers (vite, next, astro, serve, python http…), labelled with the tool and the project folder they run from.
 - **Every socket on the machine**: TCP and UDP, listening and connected, including root and other-user daemons (read from `netstat -anv`, no root needed).
-- **Process inspection**: full executable path, user, uptime, lineage back to launchd, command line, working directory, CPU/memory/network sparklines, and every socket the process holds.
+- **Process inspection**: path, user, uptime, parent, command line, working directory, CPU and memory, and every socket the process holds.
 - **Exposure warnings**: listeners bound to all interfaces or a LAN address are flagged, because other machines on your network can reach them.
-- **Live toasts**: when a port opens or closes, the pill briefly grows into a toast (`:5173 · node is listening`).
+- **Live toasts**: when a site starts or stops, the pill briefly grows into a toast (`5173 another-test started`).
 - **Actions**: open in browser, reveal in Finder, copy, terminate (SIGTERM, ⌥ for SIGKILL), and admin escalation for processes you don't own.
 
 ## Build
@@ -24,7 +25,7 @@ Requires macOS 14+ and Swift 6 toolchain. `Quay --dump` prints the scanner's vie
 | ↑ ↓ | move selection |
 | ⏎ | open selected port in browser |
 | ⌘F | search |
-| ⌘1–4 | Listening / Connections / UDP / All |
+| ⌘1–3 | All / Sites / Connections |
 | ⌘P | pin open |
 | ⌘⌫ | terminate (press twice) |
 | esc | clear search, then close |

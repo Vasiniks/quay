@@ -84,15 +84,16 @@ enum Scanner {
         var map: [Int32: ProcessRecord] = [:]
         // ps: one call for every pid. -ww so nothing is cut.
         let list = pids.map(String.init).joined(separator: ",")
-        let out = Shell.run("/bin/ps", ["-ww", "-o", "pid=,ppid=,uid=,%cpu=,rss=,etime=", "-p", list])
+        let out = Shell.run("/bin/ps", ["-ww", "-o", "pid=,ppid=,uid=,%cpu=,rss=,etime=,command=", "-p", list])
         for line in out.split(separator: "\n") {
-            let p = line.split(separator: " ", omittingEmptySubsequences: true)
+            let p = line.split(separator: " ", maxSplits: 6, omittingEmptySubsequences: true)
             guard p.count >= 6, let pid = Int32(p[0]) else { continue }
             let uid = UInt32(p[2]) ?? 0
             map[pid] = ProcessRecord(
                 pid: pid, ppid: Int32(p[1]) ?? 0, uid: uid, user: userName(uid),
                 name: "", path: "", cpu: Double(p[3]) ?? 0, rssKB: UInt64(p[4]) ?? 0,
-                elapsed: parseEtime(String(p[5])), threads: nil)
+                elapsed: parseEtime(String(p[5])), threads: nil,
+                command: p.count > 6 ? String(p[6]) : "")
         }
         for pid in pids {
             var rec = map[pid] ?? ProcessRecord(pid: pid, ppid: 0, uid: 0, user: "?", name: "",
@@ -103,8 +104,34 @@ enum Scanner {
             if let t = LibProc.threads(pid) { rec.threads = t }
             map[pid] = rec
         }
+        // Working directories for our own processes: tells you WHICH project a
+        // dev server is. Cached per pid — a process's cwd almost never moves.
+        let me = UInt32(getuid())
+        let ours = pids.filter { map[$0]?.uid == me }
+        cwdLock.lock()
+        cwdCache = cwdCache.filter { pids.contains($0.key) }
+        let missing = ours.filter { cwdCache[$0] == nil }
+        cwdLock.unlock()
+        if !missing.isEmpty {
+            let out = Shell.run("/usr/sbin/lsof", ["-a", "-d", "cwd", "-Fn", "-p", missing.map(String.init).joined(separator: ",")])
+            var cur: Int32?
+            var found: [Int32: String] = [:]
+            for line in out.split(separator: "\n") {
+                if line.hasPrefix("p") { cur = Int32(line.dropFirst()) }
+                else if line.hasPrefix("n"), let c = cur { found[c] = String(line.dropFirst()) }
+            }
+            cwdLock.lock()
+            for pid in missing { cwdCache[pid] = found[pid] ?? "" }
+            cwdLock.unlock()
+        }
+        cwdLock.lock()
+        for pid in ours { if let c = cwdCache[pid], !c.isEmpty { map[pid]?.cwd = c } }
+        cwdLock.unlock()
         return map
     }
+
+    nonisolated(unsafe) private static var cwdCache: [Int32: String] = [:]
+    private static let cwdLock = NSLock()
 
     /// Executables named after their version ("~/.local/share/claude/versions/2.1.339")
     /// read as noise; walk up to the first component that names the tool.

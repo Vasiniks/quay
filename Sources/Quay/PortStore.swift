@@ -4,16 +4,9 @@ import Foundation
 import SwiftUI
 
 enum SocketFilter: String, CaseIterable, Identifiable {
-    case listening = "Listening"
-    case established = "Connections"
-    case udp = "UDP"
     case all = "All"
-    var id: String { rawValue }
-}
-
-enum ViewMode: String, CaseIterable, Identifiable {
-    case ports = "Ports"
-    case processes = "Processes"
+    case sites = "Sites"
+    case connections = "Connections"
     var id: String { rawValue }
 }
 
@@ -44,14 +37,6 @@ struct Series {
     var last: Double { values.last ?? 0 }
 }
 
-/// Processes view row: one process and everything it has open.
-struct ProcessGroup: Identifiable {
-    let process: ProcessRecord
-    let sockets: [SocketEntry]
-    var id: Int32 { process.pid }
-    var listening: [SocketEntry] { sockets.filter { $0.isListening || $0.isUDPBound } }
-}
-
 @MainActor
 final class PortStore: ObservableObject {
     // Data
@@ -67,8 +52,7 @@ final class PortStore: ObservableObject {
     private var hasScanned = false
 
     // UI state
-    @Published var filter: SocketFilter = .listening
-    @Published var mode: ViewMode = .ports
+    @Published var filter: SocketFilter = .all
     @Published var query = ""
     @Published var hideSystem: Bool {
         didSet { UserDefaults.standard.set(hideSystem, forKey: "hideSystem") }
@@ -174,8 +158,8 @@ final class PortStore: ObservableObject {
     }
 
     private func diffListeners(_ snap: Snapshot) {
-        // TCP listeners only: UDP churns constantly (mDNS, QUIC) and would toast all day.
-        let listeners = snap.sockets.filter { $0.isListening }
+        // Sites only: system and app ports churn constantly and would toast all day.
+        let listeners = snap.sockets.filter { $0.isListening && isSite($0, in: snap) }
         var byKey: [String: SocketEntry] = [:]
         for s in listeners { byKey[listenerKey(s)] = s }
         let keys = Set(byKey.keys)
@@ -187,18 +171,16 @@ final class PortStore: ObservableObject {
         for k in keys.subtracting(known) {
             guard let s = byKey[k], let port = s.localPort, seenPorts.insert(port).inserted else { continue }
             let p = snap.processes[s.pid]
-            if hideSystem, p?.isSystem == true { continue }
             events.append(PortEvent(kind: .opened, port: port, proto: s.protoLabel,
-                                    process: p?.name ?? s.processHint, exposed: s.isExposed))
+                                    process: p.map { $0.project ?? $0.displayName } ?? s.processHint, exposed: s.isExposed))
         }
         let oldByKey = Dictionary(snapshot.sockets.filter(\.isListening).map { (listenerKey($0), $0) },
                                   uniquingKeysWith: { a, _ in a })
         for k in known.subtracting(keys) {
             guard let s = oldByKey[k], let port = s.localPort, seenPorts.insert(port).inserted else { continue }
             let p = snapshot.processes[s.pid]
-            if hideSystem, p?.isSystem == true { continue }
             events.append(PortEvent(kind: .closed, port: port, proto: s.protoLabel,
-                                    process: p?.name ?? s.processHint, exposed: false))
+                                    process: p.map { $0.project ?? $0.displayName } ?? s.processHint, exposed: false))
         }
         if !events.isEmpty {
             pendingEvents.append(contentsOf: events.sorted { $0.port < $1.port }.prefix(4))
@@ -233,13 +215,27 @@ final class PortStore: ObservableObject {
         return !(snapshot.processes[s.pid]?.isSystem ?? false)
     }
 
-    private func passesFilter(_ s: SocketEntry) -> Bool {
+    private func passesFilter(_ s: SocketEntry, _ filter: SocketFilter) -> Bool {
         switch filter {
-        case .listening: s.isListening
-        case .established: s.transport == .tcp && s.isConnected
-        case .udp: s.transport == .udp
-        case .all: true
+        case .all: s.isListening || (s.isUDPBound && s.localPort != nil)
+        case .sites: isSite(s)
+        case .connections: s.transport == .tcp && s.isConnected
         }
+    }
+
+    /// A local web/dev server you'd open in a browser: a known dev port, or a
+    /// dev runtime (node, bun, python…) listening below the ephemeral range.
+    func isSite(_ s: SocketEntry) -> Bool { isSite(s, in: snapshot) }
+
+    private func isSite(_ s: SocketEntry, in snap: Snapshot) -> Bool {
+        guard s.isListening, let port = s.localPort else { return false }
+        let p = snap.processes[s.pid]
+        if p?.isSystem == true { return false }
+        if p?.displayName != p?.name { return port < 49152 }
+        let name = (p?.name ?? s.processHint).lowercased()
+        if SiteRules.excludedApps.contains(where: { name.contains($0) }) { return false }
+        if SiteRules.ports.contains(port) { return true }
+        return port < 49152 && SiteRules.runtimes.contains(where: { name.hasPrefix($0) })
     }
 
     private func matches(_ s: SocketEntry, _ q: String) -> Bool {
@@ -252,17 +248,19 @@ final class PortStore: ObservableObject {
             if let rp = s.remotePort, String(rp).hasPrefix(digits) { return true }
             if String(s.pid).hasPrefix(digits) { return true }
         }
-        let hay = [p?.name ?? s.processHint, p?.appName ?? "", s.localAddress, s.remoteAddress,
+        let hay = [p?.name ?? s.processHint, p?.displayName ?? "", p?.project ?? "", p?.appName ?? "", s.localAddress, s.remoteAddress,
                    PortCatalog.name(for: s.localPort ?? -1) ?? "", s.state?.rawValue ?? ""]
         return hay.contains { $0.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
     }
 
     /// Ports view rows. Dual-stack duplicates (same pid+port on v4 and v6) are
     /// merged into one row for listeners — the kernel's split is noise here.
-    var visibleSockets: [SocketEntry] {
+    var visibleSockets: [SocketEntry] { rows(for: filter, query: query) }
+
+    func rows(for filter: SocketFilter, query: String) -> [SocketEntry] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        var rows = snapshot.sockets.filter { passesFilter($0) && passesSystem($0) && matches($0, q) }
-        if filter == .listening || filter == .udp {
+        var rows = snapshot.sockets.filter { passesFilter($0, filter) && passesSystem($0) && matches($0, q) }
+        if filter != .connections {
             var seen = Set<String>()
             rows = rows.filter { s in
                 guard s.isListening || s.isUDPBound else { return true }
@@ -273,33 +271,13 @@ final class PortStore: ObservableObject {
         return rows.sorted(by: comparator)
     }
 
-    var visibleGroups: [ProcessGroup] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        let socks = snapshot.sockets.filter { passesFilter($0) && passesSystem($0) && matches($0, q) }
-        let byPid = Dictionary(grouping: socks, by: \.pid)
-        let groups = byPid.compactMap { pid, s -> ProcessGroup? in
-            guard let p = snapshot.processes[pid] else { return nil }
-            return ProcessGroup(process: p, sockets: s.sorted { ($0.localPort ?? 0) < ($1.localPort ?? 0) })
-        }
-        return groups.sorted { a, b in
-            let r: Bool
-            switch sortKey {
-            case .cpu: r = a.process.cpu < b.process.cpu
-            case .mem: r = a.process.rssKB < b.process.rssKB
-            case .pid: r = a.process.pid < b.process.pid
-            case .port: r = (a.listening.first?.localPort ?? 99999) < (b.listening.first?.localPort ?? 99999)
-            case .traffic: r = traffic(a.process.pid) < traffic(b.process.pid)
-            default: r = a.process.name.localizedCaseInsensitiveCompare(b.process.name) == .orderedAscending
-            }
-            return sortAscending ? r : !r
-        }
-    }
-
     /// Socket appeared within the last few seconds.
     func isNew(_ s: SocketEntry) -> Bool {
         guard let t = firstSeen[s.id] else { return false }
         return Date().timeIntervalSince(t) < 8
     }
+
+    func count(_ f: SocketFilter) -> Int { rows(for: f, query: "").count }
 
     func traffic(_ pid: Int32) -> Double { netHistory[pid]?.last ?? 0 }
 
@@ -332,7 +310,7 @@ final class PortStore: ObservableObject {
 
     /// Row ids in display order, whichever mode is active.
     var orderedIDs: [String] {
-        mode == .ports ? visibleSockets.map(\.id) : visibleGroups.map { "p\($0.process.pid)" }
+        visibleSockets.map(\.id)
     }
 
     var selectedSocket: SocketEntry? {
@@ -372,4 +350,21 @@ final class PortStore: ObservableObject {
             $0 + (($1.pid == s.pid && $1.localPort == port && $1.state == .established) ? 1 : 0)
         }
     }
+}
+
+enum SiteRules {
+    static let ports: Set<Int> = [
+        1313, 1420, 3000, 3001, 3002, 3003, 3333, 4000, 4173, 4200, 4321, 4322, 5000, 5001,
+        5173, 5174, 5175, 5176, 5500, 6006, 8000, 8001, 8008, 8080, 8081, 8443, 8787, 8888,
+        9000, 9292, 19006, 24678,
+    ]
+    static let runtimes = [
+        "node", "bun", "deno", "python", "ruby", "php", "java", "dotnet", "uvicorn",
+        "gunicorn", "hugo", "caddy", "nginx", "httpd", "rails", "puma", "vite", "next",
+        "astro", "wrangler", "workerd", "jekyll", "flask", "django", "esbuild", "parcel",
+        "webpack", "cargo", "trunk", "zola",
+    ]
+    /// Desktop apps that open localhost ports but aren't sites you're building.
+    static let excludedApps = ["controlcenter", "discord", "spotify", "slack", "zoom", "claude", "code helper",
+                               "cursor helper", "figma", "steam", "dropbox", "1password", "tailscale"]
 }

@@ -114,6 +114,22 @@ struct ProcessRecord: Identifiable, Hashable, Sendable {
     var rssKB: UInt64
     var elapsed: TimeInterval // seconds since launch
     var threads: Int?         // only readable for our own uid
+    var command: String = ""  // full command line
+    var cwd: String?          // working directory (own processes only)
+
+    /// What a human calls it: "vite" rather than "node".
+    var displayName: String {
+        if let tool = DevTool.detect(name: name, command: command) { return tool }
+        // "python3.14" → "python"
+        if name.hasPrefix("python") { return "python" }
+        return name
+    }
+
+    /// Project folder name for a dev server ("another test").
+    var project: String? {
+        guard let cwd, cwd != "/", cwd != NSHomeDirectory() else { return nil }
+        return (cwd as NSString).lastPathComponent
+    }
 
     var id: Int32 { pid }
 
@@ -141,4 +157,31 @@ struct Snapshot: Sendable {
     var processes: [Int32: ProcessRecord] = [:]
     var takenAt = Date.distantPast
     var scanMillis: Double = 0
+}
+
+/// Recognises the dev tool behind a generic runtime from its command line.
+enum DevTool {
+    static let runtimes = ["node", "bun", "deno", "python", "ruby", "php", "java"]
+    static let tools = [
+        "vite", "next", "astro", "nuxt", "remix", "svelte-kit", "webpack", "parcel", "react-scripts",
+        "expo", "storybook", "wrangler", "esbuild", "turbo", "nodemon", "tsx", "ts-node", "serve",
+        "http-server", "live-server", "eleventy", "gatsby", "docusaurus", "vitepress", "angular",
+        "ng", "vue-cli-service", "uvicorn", "gunicorn", "flask", "django", "streamlit", "jupyter",
+        "http.server", "rails", "jekyll", "puma", "hugo", "artisan",
+    ]
+
+    static func detect(name: String, command: String) -> String? {
+        let lower = name.lowercased()
+        guard runtimes.contains(where: { lower.hasPrefix($0) }) else { return nil }
+        let args = command.split(separator: " ").dropFirst().prefix(6)
+        for a in args {
+            if a.hasPrefix("-") { continue }
+            let base = ((String(a) as NSString).lastPathComponent as NSString).deletingPathExtension
+            if base == "manage", command.contains("runserver") { return "django" }
+            if let t = tools.first(where: { base == $0 || base.hasPrefix($0 + "-") }) {
+                return t == "ng" ? "angular" : t
+            }
+        }
+        return nil
+    }
 }

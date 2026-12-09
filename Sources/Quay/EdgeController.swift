@@ -20,7 +20,7 @@ final class EdgeModel: ObservableObject {
     @Published var focusSearchToken = 0
     @Published var isDraggingPill = false
     /// Full-size dashboard dimensions for the current screen.
-    @Published var dashboardSize = CGSize(width: 920, height: 600)
+    @Published var dashboardSize = CGSize(width: 820, height: 540)
 
     var isExpanded: Bool { phase == .expanded }
 
@@ -84,10 +84,10 @@ final class EdgeController {
     private var placedOnce = false
 
     // Geometry
-    private let pillWidth: CGFloat = 18
+    private let pillWidth: CGFloat = 20
     private let pillPeekWidth: CGFloat = 26
-    private let pillHeight: CGFloat = 76
-    private let toastSize = CGSize(width: 286, height: 46)
+    private let pillHeight: CGFloat = 44
+    private let toastSize = CGSize(width: 240, height: 38)
     private let expandedMargin: CGFloat = 8
 
     // Pointer state
@@ -285,7 +285,7 @@ final class EdgeController {
     }
 
     private func dashboardSize(_ vf: NSRect) -> CGSize {
-        let s = CGSize(width: min(940, vf.width - 60), height: min(620, vf.height - 2 * expandedMargin))
+        let s = CGSize(width: min(820, vf.width - 60), height: min(540, vf.height - 2 * expandedMargin))
         if model.dashboardSize != s { model.dashboardSize = s }
         return s
     }

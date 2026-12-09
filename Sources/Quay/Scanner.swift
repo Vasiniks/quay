@@ -79,59 +79,79 @@ enum Scanner {
 
     // MARK: processes
 
+    // Per-pid state carried between scans (scans run on one serial queue).
+    private struct CPUSample { let total: UInt64; let at: UInt64 }
+    private struct PSInfo { let cpu: Double; let rssKB: UInt64; let elapsed: TimeInterval; let at: Date; let command: String }
+    nonisolated(unsafe) private static var cpuSamples: [Int32: CPUSample] = [:]
+    nonisolated(unsafe) private static var psCache: [Int32: PSInfo] = [:]
+    nonisolated(unsafe) private static var argsCache: [Int32: String] = [:]
+    nonisolated(unsafe) private static var scanCount = 0
+    private static let stateLock = NSLock()
+
+    /// Own processes are read straight from the kernel (libproc), no spawns.
+    /// Other users' processes need `ps`; that's the expensive part of a scan,
+    /// so it runs for them only every third scan or when a pid is new.
     static func processes(for pids: [Int32]) -> [Int32: ProcessRecord] {
         guard !pids.isEmpty else { return [:] }
+        stateLock.lock(); defer { stateLock.unlock() }
+        scanCount += 1
+        let now = Date()
+        let nowAbs = mach_absolute_time()
         var map: [Int32: ProcessRecord] = [:]
-        // ps: one call for every pid. -ww so nothing is cut.
-        let list = pids.map(String.init).joined(separator: ",")
-        let out = Shell.run("/bin/ps", ["-ww", "-o", "pid=,ppid=,uid=,%cpu=,rss=,etime=,command=", "-p", list])
-        for line in out.split(separator: "\n") {
-            let p = line.split(separator: " ", maxSplits: 6, omittingEmptySubsequences: true)
-            guard p.count >= 6, let pid = Int32(p[0]) else { continue }
-            let uid = UInt32(p[2]) ?? 0
-            map[pid] = ProcessRecord(
-                pid: pid, ppid: Int32(p[1]) ?? 0, uid: uid, user: userName(uid),
-                name: "", path: "", cpu: Double(p[3]) ?? 0, rssKB: UInt64(p[4]) ?? 0,
-                elapsed: parseEtime(String(p[5])), threads: nil,
-                command: p.count > 6 ? String(p[6]) : "")
-        }
+        var foreign: [Int32] = []
+
         for pid in pids {
-            var rec = map[pid] ?? ProcessRecord(pid: pid, ppid: 0, uid: 0, user: "?", name: "",
-                                                path: "", cpu: 0, rssKB: 0, elapsed: 0, threads: nil)
+            guard let short = LibProc.shortInfo(pid) else { continue }   // exited
             let path = LibProc.path(pid)
-            rec.path = path
-            rec.name = path.isEmpty ? LibProc.name(pid) : friendlyName(path)
-            if let t = LibProc.threads(pid) { rec.threads = t }
+            var rec = ProcessRecord(
+                pid: pid, ppid: short.ppid, uid: short.uid, user: userName(short.uid),
+                name: path.isEmpty ? LibProc.name(pid) : friendlyName(path), path: path,
+                cpu: 0, rssKB: 0, elapsed: 0, threads: nil)
+            if let task = LibProc.taskInfo(pid) {
+                let total = LibProc.machToNanos(task.pti_total_user + task.pti_total_system)
+                if let prev = cpuSamples[pid], nowAbs > prev.at, total >= prev.total {
+                    let wall = Double(LibProc.machToNanos(nowAbs - prev.at))
+                    rec.cpu = Double(total - prev.total) / wall * 100
+                }
+                cpuSamples[pid] = CPUSample(total: total, at: nowAbs)
+                rec.rssKB = task.pti_resident_size / 1024
+                rec.threads = Int(task.pti_threadnum)
+                if let start = LibProc.startTime(pid) { rec.elapsed = now.timeIntervalSince(start) }
+                if argsCache[pid] == nil { argsCache[pid] = LibProc.arguments(pid) ?? path }
+                rec.command = argsCache[pid] ?? path
+                rec.cwd = LibProc.cwd(pid)
+            } else {
+                foreign.append(pid)
+            }
             map[pid] = rec
         }
-        // Working directories for our own processes: tells you WHICH project a
-        // dev server is. Cached per pid — a process's cwd almost never moves.
-        let me = UInt32(getuid())
-        let ours = pids.filter { map[$0]?.uid == me }
-        cwdLock.lock()
-        cwdCache = cwdCache.filter { pids.contains($0.key) }
-        let missing = ours.filter { cwdCache[$0] == nil }
-        cwdLock.unlock()
-        if !missing.isEmpty {
-            let out = Shell.run("/usr/sbin/lsof", ["-a", "-d", "cwd", "-Fn", "-p", missing.map(String.init).joined(separator: ",")])
-            var cur: Int32?
-            var found: [Int32: String] = [:]
+
+        let query = scanCount % 3 == 1 ? foreign : foreign.filter { psCache[$0] == nil }
+        if !query.isEmpty {
+            let out = Shell.run("/bin/ps", ["-ww", "-o", "pid=,%cpu=,rss=,etime=,command=",
+                                            "-p", query.map(String.init).joined(separator: ",")])
             for line in out.split(separator: "\n") {
-                if line.hasPrefix("p") { cur = Int32(line.dropFirst()) }
-                else if line.hasPrefix("n"), let c = cur { found[c] = String(line.dropFirst()) }
+                let p = line.split(separator: " ", maxSplits: 4, omittingEmptySubsequences: true)
+                guard p.count >= 4, let pid = Int32(p[0]) else { continue }
+                psCache[pid] = PSInfo(cpu: Double(p[1]) ?? 0, rssKB: UInt64(p[2]) ?? 0,
+                                      elapsed: parseEtime(String(p[3])), at: now,
+                                      command: p.count > 4 ? String(p[4]) : "")
             }
-            cwdLock.lock()
-            for pid in missing { cwdCache[pid] = found[pid] ?? "" }
-            cwdLock.unlock()
         }
-        cwdLock.lock()
-        for pid in ours { if let c = cwdCache[pid], !c.isEmpty { map[pid]?.cwd = c } }
-        cwdLock.unlock()
+        for pid in foreign {
+            guard let c = psCache[pid] else { continue }
+            map[pid]?.cpu = c.cpu
+            map[pid]?.rssKB = c.rssKB
+            map[pid]?.elapsed = c.elapsed + now.timeIntervalSince(c.at)
+            map[pid]?.command = c.command
+        }
+
+        let live = Set(pids)
+        cpuSamples = cpuSamples.filter { live.contains($0.key) }
+        psCache = psCache.filter { live.contains($0.key) }
+        argsCache = argsCache.filter { live.contains($0.key) }
         return map
     }
-
-    nonisolated(unsafe) private static var cwdCache: [Int32: String] = [:]
-    private static let cwdLock = NSLock()
 
     /// Executables named after their version ("~/.local/share/claude/versions/2.1.339")
     /// read as noise; walk up to the first component that names the tool.
@@ -195,12 +215,70 @@ enum LibProc {
         return Int32(info.pbsi_ppid)
     }
 
-    /// Only readable for processes we own.
-    static func threads(_ pid: Int32) -> Int? {
+    /// ppid + uid: readable for every process.
+    static func shortInfo(_ pid: Int32) -> (ppid: Int32, uid: UInt32)? {
+        var info = proc_bsdshortinfo()
+        let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size else { return nil }
+        return (Int32(info.pbsi_ppid), info.pbsi_uid)
+    }
+
+    /// CPU times, memory, threads. Only readable for processes we own.
+    static func taskInfo(_ pid: Int32) -> proc_taskinfo? {
         var info = proc_taskinfo()
         let size = Int32(MemoryLayout<proc_taskinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { return nil }
-        return Int(info.pti_threadnum)
+        return info
+    }
+
+    static func startTime(_ pid: Int32) -> Date? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec) + TimeInterval(info.pbi_start_tvusec) / 1e6)
+    }
+
+    /// Current working directory (own processes).
+    static func cwd(_ pid: Int32) -> String? {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+        let path = withUnsafeBytes(of: info.pvi_cdir.vip_path) { raw in
+            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return path.isEmpty ? nil : path
+    }
+
+    /// argv joined by spaces, via KERN_PROCARGS2 (own processes).
+    static func arguments(_ pid: Int32) -> String? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4 else { return nil }
+        var buf = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0 else { return nil }
+        let argc = buf.withUnsafeBytes { $0.load(as: Int32.self) }
+        var i = 4
+        while i < size, buf[i] != 0 { i += 1 }      // exec path
+        while i < size, buf[i] == 0 { i += 1 }      // padding
+        var args: [String] = []
+        while i < size, args.count < argc {
+            let start = i
+            while i < size, buf[i] != 0 { i += 1 }
+            args.append(String(decoding: buf[start..<i], as: UTF8.self))
+            i += 1
+        }
+        return args.isEmpty ? nil : args.joined(separator: " ")
+    }
+
+    nonisolated(unsafe) private static var timebase: mach_timebase_info_data_t = {
+        var t = mach_timebase_info_data_t()
+        mach_timebase_info(&t)
+        return t
+    }()
+
+    /// proc_taskinfo times are mach ticks on Apple silicon, nanoseconds on Intel.
+    static func machToNanos(_ t: UInt64) -> UInt64 {
+        timebase.numer == timebase.denom ? t : t * UInt64(timebase.numer) / UInt64(timebase.denom)
     }
 
     /// pid → launchd chain, nearest parent first.

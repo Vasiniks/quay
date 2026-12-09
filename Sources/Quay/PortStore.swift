@@ -73,6 +73,11 @@ final class PortStore: ObservableObject {
     @Published var paused = false
 
     private var timer: Timer?
+    /// Set by the edge controller. Collapsed, only the pill count and site
+    /// alerts need data, so scans slow down to save CPU.
+    var isVisible = false {
+        didSet { if isVisible != oldValue { restartTimer(); if isVisible { refresh() } } }
+    }
     private var scanning = false
     private var knownListeners: Set<String>?
     private let queue = DispatchQueue(label: "quay.scan", qos: .utility)
@@ -91,10 +96,11 @@ final class PortStore: ObservableObject {
 
     private func restartTimer() {
         timer?.invalidate()
-        let t = Timer(timeInterval: refreshInterval, repeats: true) { [weak self] _ in
+        let interval = isVisible ? refreshInterval : max(3, refreshInterval)
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
-        t.tolerance = refreshInterval * 0.1
+        t.tolerance = interval * 0.15
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -148,7 +154,7 @@ final class PortStore: ObservableObject {
         }
         firstSeen = firstSeen.filter { ids.contains($0.key) && now.timeIntervalSince($0.value) < 30 }
         hasScanned = true
-        withAnimation(Motion.row) { snapshot = snap }
+        snapshot = snap
     }
 
     // MARK: Port open/close events

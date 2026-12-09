@@ -127,6 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `Quay --dump`: print what the scanner sees and exit. Used to verify
     /// parsing against the live kernel table without any UI.
     private func dumpAndQuit() {
+        _ = Scanner.scan()
+        Thread.sleep(forTimeInterval: 1)
         let snap = Scanner.scan()
         let listening = snap.sockets.filter(\.isListening)
         print("sockets=\(snap.sockets.count) listening=\(listening.count) processes=\(snap.processes.count) scan=\(Int(snap.scanMillis))ms")
@@ -135,6 +137,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print(String(format: "%-6@ %-6d %-16@ %-28@ pid=%-6d user=%-10@ cpu=%5.1f rss=%@ %@",
                          s.protoLabel, s.localPort ?? 0, s.bindLabel, p?.name ?? s.processHint, s.pid,
                          p?.user ?? "?", p?.cpu ?? 0, Fmt.mem(kb: p?.rssKB ?? 0), s.isExposed ? "EXPOSED" : ""))
+        }
+        print("— own-process detail (tool · project · cwd · command)")
+        for s in listening where snap.processes[s.pid]?.uid == getuid() {
+            let p = snap.processes[s.pid]!
+            print("  \(s.localPort ?? 0) \(p.displayName) · \(p.project ?? "-") · threads=\(p.threads ?? -1) · \(String(p.command.prefix(70)))")
         }
         let other = Dictionary(grouping: snap.sockets.filter { !$0.isListening }) { $0.state?.rawValue ?? "UDP" }
         print("non-listening:", other.mapValues(\.count))

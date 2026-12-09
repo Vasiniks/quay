@@ -35,7 +35,7 @@ final class EdgePanel: NSPanel {
                    backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = false            // the island draws its own, shape-accurate
+        hasShadow = true             // window-server shadow follows the island's alpha shape
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         hidesOnDeactivate = false

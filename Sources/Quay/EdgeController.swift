@@ -82,6 +82,9 @@ final class EdgeController {
     private var response: CGFloat = 0.4
     private var damping: CGFloat = 0.8
     private var placedOnce = false
+    private var cachedScreen: NSScreen?
+    private var cachedVisible: NSRect?
+    private var springsSettled: Bool { placedOnce && cy.settled && w.settled && h.settled && right.settled }
 
     // Geometry
     private let pillWidth: CGFloat = 20
@@ -130,17 +133,32 @@ final class EdgeController {
             }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.placedOnce = false }
+            MainActor.assumeIsolated {
+                self?.placedOnce = false
+                self?.cachedVisible = nil
+            }
         }
     }
 
     func start() {
-        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        setTickRate(fast: true)
+        panel.orderFrontRegardless()
+    }
+
+    /// 60Hz while anything can move; 10Hz at rest, which is still plenty to
+    /// notice a cursor heading for the edge (it then switches up instantly).
+    private var fastTicks = false
+    private func setTickRate(fast: Bool) {
+        guard timer == nil || fast != fastTicks else { return }
+        fastTicks = fast
+        timer?.invalidate()
+        let interval = fast ? 1.0 / 60.0 : 1.0 / 10.0
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        t.tolerance = fast ? 0 : 0.02
         RunLoop.main.add(t, forMode: .common)
         timer = t
-        panel.orderFrontRegardless()
     }
 
     // MARK: Public intents
@@ -210,8 +228,16 @@ final class EdgeController {
         let dt = CGFloat(min(1.0 / 20.0, max(1.0 / 240.0, now - lastTick)))
         lastTick = now
 
+        // Idle: collapsed, at rest, cursor nowhere near the edge → slow loop.
+        let idle = model.phase == .collapsed && springsSettled && model.approach == 0
+            && !model.isDraggingPill && store.pendingEvents.isEmpty
+            && (screenFrame().map { $0.maxX - NSEvent.mouseLocation.x > 160 } ?? true)
+        setTickRate(fast: !idle)
+        if idle { return }
+
         updatePointer()
         updateToasts()
+        store.isVisible = model.isExpanded
         guard let target = targetRect() else { return }
 
         cy.target = target.midY
@@ -257,8 +283,18 @@ final class EdgeController {
 
     // MARK: Geometry
 
+    /// Main display's visible frame, cached: NSScreen queries are costly at
+    /// 60Hz. Invalidated on screen-parameter changes (and periodically, since
+    /// Dock show/hide changes visibleFrame without that notification).
+    private var screenCheckedAt = 0.0
     private func screenFrame() -> NSRect? {
-        (NSScreen.screens.first ?? NSScreen.main)?.visibleFrame
+        let now = CACurrentMediaTime()
+        if cachedVisible == nil || now - screenCheckedAt > 2 {
+            cachedScreen = NSScreen.screens.first ?? NSScreen.main
+            cachedVisible = cachedScreen?.visibleFrame
+            screenCheckedAt = now
+        }
+        return cachedVisible
     }
 
     private func pillCenterY(_ vf: NSRect) -> CGFloat {
@@ -308,7 +344,7 @@ final class EdgeController {
             let bandHalf = (model.phase == .collapsed ? pillHeight : toastSize.height) / 2
             let dx = vf.maxX - m.x
             let dy = abs(m.y - cy)
-            let onScreen = NSScreen.screens.first.map { NSMouseInRect(m, $0.frame, false) } ?? true
+            let onScreen = cachedScreen.map { NSMouseInRect(m, $0.frame, false) } ?? true
             // Magnetism: the pill leans toward a cursor that's heading for it.
             let near = onScreen && dx >= -2 && dx < 120 && dy < bandHalf + 80
             var approach: CGFloat = 0

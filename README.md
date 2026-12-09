@@ -36,7 +36,6 @@ Requires macOS 14+ and Swift 6 toolchain. `Quay --dump` prints the scanner's vie
 | ⌘F | search |
 | ⌘1–3 | All / Sites / Connections |
 | ⌘P | pin open |
-| ⌘P | pin open |
 | ⌘⌫ | terminate (press twice) |
 | esc | clear search, then close |
 
